@@ -6,8 +6,11 @@ from pydantic import BaseModel
 from typing import List, Optional
 from datetime import datetime
 import json
+import re
+from urllib.parse import urlparse
 from database import SessionLocal, get_db
 from posting import fetch_posting_text
+from drop import read_posting
 from models import PipelineJob, Job, Company
 from chew_store import LIVE_STATUSES, phase_out, phased_out_count
 
@@ -192,6 +195,112 @@ def add_pipeline_job_manual(request: PipelineAddRequest, background: BackgroundT
     if pipeline_job.posting_state == "fetching":
         background.add_task(_fetch_posting_into, pipeline_job.id, request.url)
     return get_pipeline_job_response(pipeline_job, db)
+
+
+class PipelineDropRequest(BaseModel):
+    url: str
+    via: Optional[str] = None  # where it came from, e.g. "phone"
+
+
+_SUFFIX = re.compile(r"\b(inc|llc|ltd|limited|corp|corporation|co|company|technologies|group|the|plc|gmbh)\b")
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", _SUFFIX.sub("", (name or "").lower()))
+
+
+def _ats_key(url: str) -> Optional[str]:
+    """'greenhouse.io/figma', 'jj.wd5.myworkdayjobs.com' ...: what identifies a
+    company's job board, so a posting finds the company Search already tracks."""
+    u = urlparse(url or "")
+    host = (u.hostname or "").lower()
+    first = next((p for p in u.path.lower().split("/") if p), "")
+    if "myworkdayjobs.com" in host:
+        return host.split(".")[0] + ".myworkdayjobs"
+    for board in ("greenhouse.io", "lever.co", "ashbyhq.com", "smartrecruiters.com"):
+        if host.endswith(board) and first:
+            return f"{board}/{first}"
+    return None
+
+
+def _find_company(db: Session, url: str, name: Optional[str]) -> Optional[Company]:
+    key = _ats_key(url)
+    companies = db.query(Company).all()
+    if key:
+        for c in companies:
+            if _ats_key(c.career_url) == key:
+                return c
+    want = _norm(name)
+    if want:
+        for c in companies:
+            if _norm(c.name) == want:
+                return c
+    host = (urlparse(url).hostname or "").lower().removeprefix("www.").removeprefix("careers.")
+    if host:
+        for c in companies:
+            for u in (c.website, c.career_url):
+                h = (urlparse(u or "").hostname or "").lower().removeprefix("www.").removeprefix("careers.")
+                if h and h == host:
+                    return c
+    return None
+
+
+def _greenhouse_hints(db: Session, url: str) -> List[str]:
+    """Greenhouse boards of companies on the same domain (Stripe's own page -> 'stripe')."""
+    host = (urlparse(url).hostname or "").lower()
+    out = []
+    for c in db.query(Company).filter(Company.career_url.like("%greenhouse.io%")).all():
+        site = (urlparse(c.website or "").hostname or "").lower()
+        if site and (host.endswith(site.removeprefix("www.")) or site.endswith(host)):
+            key = _ats_key(c.career_url)
+            if key:
+                out.append(key.split("/", 1)[1])
+    return out
+
+
+@router.post("/drop", status_code=201)
+def drop_posting(request: PipelineDropRequest, db: Session = Depends(get_db)):
+    """A posting's URL, alone, becomes an application: read the title, company,
+    location, salary and full description from the page (drop.read_posting), file it
+    under the company Search already tracks (or a new one), and save it to the
+    Pipeline. The same URL twice returns the existing entry rather than a copy."""
+    url = (request.url or "").strip()
+    if not re.match(r"https?://", url):
+        raise HTTPException(status_code=400, detail="Not a URL")
+
+    existing = db.query(PipelineJob).filter(PipelineJob.url == url).first()
+    if existing:
+        return {**get_pipeline_job_response(existing, db).dict(), "existing": True}
+
+    found = read_posting(url, hints=_greenhouse_hints(db, url))
+    company = _find_company(db, url, found.get("company"))
+    if not company:
+        name = found.get("company") or (urlparse(url).hostname or "Unknown").removeprefix("www.")
+        company = Company(name=name, career_url="")
+        db.add(company)
+        db.flush()
+
+    scraped = db.query(Job).filter(Job.url == url).first()
+    text = found.get("description")
+    stamp = datetime.now().strftime("%Y-%m-%d")
+    pj = PipelineJob(
+        job_id=scraped.id if scraped else None,
+        company_id=company.id,
+        title=found.get("title") or f"Untitled posting ({urlparse(url).hostname})",
+        location=found.get("location"),
+        salary_range=found.get("salary"),
+        url=url,
+        status="saved",
+        posting_text=text,
+        # failed = Render asks for the text to be pasted in
+        posting_state="ready" if text else "failed",
+        notes=f"Added from {request.via}, {stamp}" if request.via else None,
+    )
+    db.add(pj)
+    db.commit()
+    db.refresh(pj)
+    return {**get_pipeline_job_response(pj, db).dict(), "existing": False,
+            "read_from": found.get("source")}
 
 
 @router.post("/pursue")
