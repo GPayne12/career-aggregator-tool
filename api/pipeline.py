@@ -40,6 +40,11 @@ class PipelineJobResponse(BaseModel):
     posting_state: Optional[str] = None
     company_id: Optional[int] = None
     stage_changed_date: Optional[str] = None
+    # When the posting went up (from the source job), and when we first found it:
+    # the earlier of the job's fetched_at and the day it was saved here (the
+    # scheduler refreshes fetched_at on every re-scrape, so alone it means last seen).
+    posted_date: Optional[str] = None
+    found_date: Optional[str] = None
     # Progress on the application, for list views (the work itself is on the item).
     has_suggestions: bool = False
     has_letter: bool = False
@@ -100,6 +105,8 @@ class PipelineResponse(BaseModel):
 def get_pipeline_job_response(pipeline_job: PipelineJob, db: Session) -> PipelineJobResponse:
     """Convert PipelineJob to response format"""
     company = db.query(Company).filter(Company.id == pipeline_job.company_id).first()
+    job = db.query(Job).filter(Job.id == pipeline_job.job_id).first() if pipeline_job.job_id else None
+    found = min((d for d in (job.fetched_at if job else None, pipeline_job.saved_date) if d), default=None)
     return PipelineJobResponse(
         id=pipeline_job.id,
         job_id=pipeline_job.job_id,
@@ -116,6 +123,8 @@ def get_pipeline_job_response(pipeline_job: PipelineJob, db: Session) -> Pipelin
         posting_state=pipeline_job.posting_state,
         company_id=pipeline_job.company_id,
         stage_changed_date=pipeline_job.stage_changed_date.isoformat() if pipeline_job.stage_changed_date else None,
+        posted_date=job.posted_date.isoformat() if job and job.posted_date else None,
+        found_date=found.isoformat() if found else None,
         **_progress(pipeline_job),
     )
 
