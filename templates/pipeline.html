@@ -678,10 +678,6 @@
         <label for="aj-url">Posting address</label><input type="url" id="aj-url" required placeholder="https://…">
         <label for="aj-status">Stage</label>
         <select id="aj-status">${STAGES.map(s => `<option value="${s.key}">${s.label}</option>`).join('')}</select>
-        <label for="aj-posting">Posting text <span class="muted">(optional; leave empty to fetch it)</span></label>
-        <textarea id="aj-posting" rows="4"></textarea>
-        <label for="aj-notes">Notes <span class="muted">(optional)</span></label>
-        <textarea id="aj-notes" rows="2"></textarea>
         <p class="err" id="aj-err" hidden></p>
         <div class="row"><button type="submit" class="pl-btn pl-btn--solid" id="aj-go">Add</button></div>
       </form>`;
@@ -693,7 +689,7 @@
       const v = id => document.getElementById(id).value.trim();
       try {
         const r = await fetch('/api/pipeline/add', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: v('aj-title'), company: v('aj-company'), url: v('aj-url'), status: v('aj-status'), notes: v('aj-notes') || null, posting_text: v('aj-posting') || null }) });
+          body: JSON.stringify({ title: v('aj-title'), company: v('aj-company'), url: v('aj-url'), status: v('aj-status') }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(d.detail || `Error ${r.status}`);
         mine.set(d.id, Date.now()); pulseUntil.set(d.id, Date.now() + 8000);

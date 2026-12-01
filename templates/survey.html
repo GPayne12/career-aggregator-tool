@@ -815,7 +815,7 @@
         ${doneLabel(j)
           ? `<span class="sv-done">${doneLabel(j)} · in the Pipeline</span>`
           : `<button type="button" class="sv-over-btn sv-over-btn--go" data-pursue="${id}" title="${PURSUE_TIP}">${IN_STUDIO ? 'Pursue in Render →' : 'Pursue'}</button>
-        <button type="button" class="sv-over-btn" data-save="${id}" ${j.is_saved ? 'disabled' : ''}>${j.is_saved ? 'In the pipeline' : 'Save for later'}</button>
+        <button type="button" class="sv-over-btn" data-save="${id}" ${j.is_saved ? 'disabled' : ''}>${j.is_saved ? 'In the pipeline' : 'Save'}</button>
         ${pairHtml(id, true)}`}
         <a class="sv-over-btn" href="${escH(j.url)}" target="_blank" rel="noopener">Open the posting ↗</a>
       </div>
@@ -849,7 +849,7 @@
     if (sv && !sv.disabled) {
       sv.disabled = true;
       fetch('/api/pipeline/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ job_id: Number(sv.dataset.save) }) })
-        .then(r => { sv.textContent = (r.ok || r.status === 409) ? 'In the pipeline' : 'Save for later'; if (!(r.ok || r.status === 409)) sv.disabled = false;
+        .then(r => { sv.textContent = (r.ok || r.status === 409) ? 'In the pipeline' : 'Save'; if (!(r.ok || r.status === 409)) sv.disabled = false;
           const j = jobs.find(x => x.job_id === Number(sv.dataset.save)); if (j && (r.ok || r.status === 409)) { j.is_saved = true; render(); } });
     }
   });
