@@ -86,6 +86,15 @@
   .lane-rule { stroke:#e4dfd6; stroke-width:.75; }
   .lane-drop { fill:var(--ok); opacity:0; transition:opacity .12s; pointer-events:none; }
   .lane-drop.is-on { opacity:.07; }
+  /* Dragging a dot: it travels above the phased-out chips, which go inert, so the
+     strip reads as one place to drop (into the group), never onto a chip. */
+  .pl-field.is-dragging svg#pl-svg { z-index:3; }
+  .pl-field.is-dragging .pl-phased { pointer-events:none; }
+  .pl-phased .ph-chip { transition:opacity .12s; }
+  .pl-field.is-over-phase .ph-chip { opacity:.3; }
+  .lane-drop[data-lane=rejected].is-on { opacity:1; fill:rgba(45,106,79,.05); stroke:var(--ok); stroke-width:1.5; stroke-dasharray:6 5; }
+  .ph-hint { transition:fill .12s, opacity .12s; }
+  .pl-field.is-over-phase .ph-hint { fill:var(--ok); opacity:1; font-weight:600; }
   .lane-name { font:500 12px var(--mono); fill:var(--ink3); }
   .lane-name tspan.n { fill:var(--ink); font-weight:700; }
   .age-tick { font:12px var(--mono); fill:var(--ink3); opacity:.6; }
@@ -338,7 +347,8 @@
     (st.n
       ? lanesG.append('text').attr('class', 'age-tick').attr('x', st.x1 - 10).attr('y', st.y0 + 18).attr('text-anchor', 'end')
       : lanesG.append('text').attr('class', 'age-tick').attr('x', (st.x0 + st.x1) / 2).attr('y', (st.y0 + st.y1) / 2 + 8).attr('text-anchor', 'middle'))
-      .text('Drop here to phase out: the application is digested');
+      .classed('ph-hint', true)
+      .text('Drop anywhere here to phase out: the application is digested');
     renderPhased(st);
     // Age guides, faint, across the lanes.
     const l0 = geo.lanes[0];
@@ -392,15 +402,17 @@
       .on('mouseleave', hideTip)
       .on('click', (e, d) => { e.stopPropagation(); select(d.id === selected ? null : d.id); })
       .call(d3.drag().clickDistance(4)
-        .on('start', (e, d) => { hideTip(); sim.alphaTarget(.25).restart(); d.fx = d.x; d.fy = d.y; })
+        .on('start', (e, d) => { hideTip(); document.getElementById('field').classList.add('is-dragging'); sim.alphaTarget(.25).restart(); d.fx = d.x; d.fy = d.y; })
         .on('drag', (e, d) => {
           d.fx = e.x; d.fy = e.y;
           const target = laneAt(e.x, e.y);
           d3.selectAll('.lane-drop').classed('is-on', function () { return this.dataset.lane === target && target !== d.stage; });
+          document.getElementById('field').classList.toggle('is-over-phase', target === 'rejected');
         })
         .on('end', (e, d) => {
           sim.alphaTarget(0); d.fx = null; d.fy = null;
           d3.selectAll('.lane-drop').classed('is-on', false);
+          document.getElementById('field').classList.remove('is-dragging', 'is-over-phase');
           const target = laneAt(e.x, e.y);
           if (target && target !== d.stage) move(d.id, target);
         }));
