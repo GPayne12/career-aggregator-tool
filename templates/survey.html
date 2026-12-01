@@ -64,6 +64,7 @@
     <div class="sv-report" id="sv-report"></div>
   </div>
 
+  <section class="sv-verify" id="sv-verify" hidden aria-label="To verify"></section>
   <p class="sv-count" id="sv-count"></p>
   <p class="sv-count sv-undo" id="sv-undo" hidden></p>
   <div id="sv-list"></div>
@@ -117,6 +118,23 @@
   .sv-add input { width:170px; margin:0 !important; padding:4px 10px !important; font:12px var(--mono) !important; height:auto !important;
                   border:1px solid var(--line) !important; border-radius:999px !important; background:var(--paper) !important; }
   .sv-muted { font:12px var(--mono); color:var(--ink3); }
+
+  /* ── To verify: positions from Ingest, not yet found on the careers site ── */
+  .sv-verify { margin:18px 0 4px; padding:14px 16px 6px; border:1px solid #e6d3b8; border-radius:12px; background:#fdf8f0; }
+  .sv-verify[hidden] { display:none; }
+  .sv-verify h2 { font:600 12px var(--mono) !important; color:var(--tang) !important; margin:0 0 2px; text-transform:none; letter-spacing:.02em; }
+  .sv-verify > p { margin:0 0 8px; font-size:14px; color:var(--ink2); }
+  .sv-vrow { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 14px; align-items:center; padding:9px 0; border-top:1px solid #efe3d1; }
+  .sv-vrow b { font-weight:600; font-size:15px; color:var(--ink); }
+  .sv-vrow .co { color:var(--ink2); font-size:15px; }
+  .sv-vrow .meta { display:block; font:12px var(--mono); color:var(--ink3); margin-top:2px; }
+  .sv-vacts { display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+  .sv-vacts input { width:220px; margin:0 !important; padding:5px 10px !important; font:12px var(--mono) !important; height:auto !important;
+                    border:1px solid var(--line) !important; border-radius:999px !important; background:var(--paper) !important; box-sizing:border-box; }
+  html body .sv-vgo { all:unset; cursor:pointer; padding:6px 12px; border-radius:999px; font:600 12px var(--mono) !important; background:var(--ok); color:#fff !important; white-space:nowrap; }
+  html body .sv-vgo:hover { background:#235840; }
+  html body .sv-vgo:disabled { opacity:.45; cursor:default; }
+  .sv-vrow .err { grid-column:1 / -1; margin:0; font:12px var(--mono); color:var(--miss); }
 
   /* ── Page ──────────────────────────────────────────────────────────── */
   .sv-page { font-family:var(--serif); color:var(--ink); max-width:72rem; margin:0 auto; padding:8px 0 40px; }
@@ -867,6 +885,56 @@
 
   loadSummary(); loadTerms(); loadChewCount();
   loadProfiles().then(() => { recallLens(); loadJobs(); });
+
+  // ── To verify ─────────────────────────────────────────────────────────────
+  // Positions added from the studio's Ingest (a screenshot) wait here until you find
+  // them on the company's own careers site and paste the posting's address.
+  let leads = [];
+  async function loadLeads() {
+    try { leads = await (await fetch('/api/ingest/leads')).json(); } catch { return; }
+    renderLeads();
+  }
+  function careersHref(l) {
+    return l.career_url || l.website || `https://www.google.com/search?q=${encodeURIComponent(`${l.company} careers ${l.title}`)}`;
+  }
+  function renderLeads() {
+    const box = $('sv-verify');
+    box.hidden = !leads.length;
+    if (!leads.length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<h2>To verify · ${leads.length}</h2>
+      <p>Seen elsewhere, not yet found on the company's own site. Find each one there and paste its address; it joins Survey.</p>
+      ${leads.map(l => `<div class="sv-vrow" data-lead="${l.id}">
+        <div><b>${escH(l.title)}</b> <span class="co">· ${escH(l.company)}</span>
+          <span class="meta">${escH([l.location, l.salary, l.posted ? `seen ${l.posted}` : null].filter(Boolean).join(' · '))}</span></div>
+        <div class="sv-vacts">
+          <a class="sv-btn" href="${escH(careersHref(l))}" target="_blank" rel="noopener" title="${l.career_url ? 'Their careers page' : l.website ? 'Their website (no careers page on file yet)' : 'A search for it'}">${l.career_url ? 'Careers site ↗' : l.website ? 'Website ↗' : 'Search ↗'}</a>
+          <input type="url" placeholder="Paste the posting's address" aria-label="Posting address for ${escH(l.title)}" data-url>
+          <button type="button" class="sv-vgo" data-verify>Verified</button>
+          <button type="button" class="sv-link" data-dismiss title="It isn't on their site">Not listed</button>
+        </div>
+        <p class="err" hidden></p>
+      </div>`).join('')}`;
+  }
+  $('sv-verify').addEventListener('click', async (e) => {
+    const row = e.target.closest('[data-lead]'); if (!row) return;
+    const id = row.dataset.lead, err = row.querySelector('.err');
+    if (e.target.closest('[data-verify]')) {
+      const btn = e.target.closest('[data-verify]'), url = row.querySelector('[data-url]').value.trim();
+      if (!url) { err.textContent = "Paste the posting's address first."; err.hidden = false; return; }
+      btn.disabled = true; btn.textContent = 'Adding…'; err.hidden = true;
+      const r = await fetch(`/api/ingest/leads/${id}/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { err.textContent = d.detail || `Error ${r.status}`; err.hidden = false; btn.disabled = false; btn.textContent = 'Verified'; return; }
+      await loadLeads(); loadJobs();
+    }
+    if (e.target.closest('[data-dismiss]')) {
+      const r = await fetch(`/api/ingest/leads/${id}/dismiss`, { method: 'POST' });
+      if (r.ok) loadLeads();
+    }
+  });
+  $('sv-verify').addEventListener('keydown', e => { if (e.target.matches('[data-url]') && e.key === 'Enter') e.target.closest('[data-lead]').querySelector('[data-verify]').click(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadLeads(); });
+  loadLeads();
 </script>
 <script>
   // Column headers stay in view: they sit just under the bar (and whatever is open

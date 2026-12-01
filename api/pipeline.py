@@ -11,8 +11,8 @@ from urllib.parse import urlparse
 from database import SessionLocal, get_db
 from posting import fetch_posting_text
 from drop import read_posting
-from models import PipelineJob, Job, Company
-from chew_store import LIVE_STATUSES, phase_out, phased_out_count
+from models import PipelineJob, Job, Company, Chew
+from chew_store import LIVE_STATUSES, PIPELINE_SOURCE, phase_out, phased_out_count
 
 router = APIRouter(prefix="/api/pipeline", tags=["pipeline"])
 
@@ -470,7 +470,20 @@ def pipeline_field(db: Session = Depends(get_db)):
             "has_suggestions": p["has_suggestions"], "has_letter": p["has_letter"],
             "has_posting": bool(pj.posting_text), "checklist": check,
         })
-    return {"version": _version(db), "items": items, "phased_out": phased_out_count(db)}
+    # Phased out: chewed applications, newest first. They left the Pipeline, but the
+    # field lists them along its foot (and Undo there is the chew's undo).
+    phased = []
+    for ch in db.query(Chew).filter(Chew.source == PIPELINE_SOURCE).order_by(Chew.created_at.desc(), Chew.id.desc()).all():
+        ctx = json.loads(ch.context_json or "{}")
+        c = companies.get(ch.company_id)
+        phased.append({
+            "chew_id": ch.id, "title": ch.title, "company": c.name if c else "Unknown",
+            "location": ch.location, "url": ch.url,
+            "from": ctx.get("phased_out_from") or (ctx.get("pipeline") or {}).get("status"),
+            "applied_date": (ctx.get("pipeline") or {}).get("applied_date"),
+            "chewed_at": ch.created_at.isoformat() if ch.created_at else None,
+        })
+    return {"version": _version(db), "items": items, "phased_out": len(phased), "phased_out_items": phased}
 
 
 @router.get("/{status}", response_model=List[PipelineJobResponse])

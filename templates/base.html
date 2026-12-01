@@ -19,7 +19,7 @@
   <script>
     if (window.top !== window.self) {
       document.body.classList.add('embedded');
-      // The studio shows this app's menu in its own toolbar; tell it where we are.
+      // The studio shows this app's menu in its own side panel; tell it where we are.
       parent.postMessage({ source: 'search', path: location.pathname }, '*');
     }
   </script>
@@ -34,9 +34,43 @@
     </nav>
   </header>
 
-  {#- A page's own menu bar, full width under the header (or, in the studio,
-      under the studio's two toolbars, as a third). -#}
-  {% block bar %}{% endblock %}
+  {#- A page's own menu bar, full width under the header. In the studio it moves into
+      the studio's left-hand panel, under this page's item (the frame is same-origin:
+      the studio serves this app through its own /_studio/search proxy). -#}
+  <div id="page-bar" style="display:contents">{% block bar %}{% endblock %}</div>
+  <script>
+    (function () {
+      if (window.top === window.self) return;
+      var host = null;
+      try { host = parent.document.querySelector('[data-side-host]'); } catch (e) { return; }
+      var bar = document.getElementById('page-bar');
+      if (!host || !bar || !bar.children.length) return;
+      bar.style.display = '';
+      host.replaceChildren(bar);
+      document.body.classList.add('bar-out');
+      // The page's own code still finds its controls and hears their clicks: lookups on
+      // this document also search the moved bar, and listeners added to the document
+      // are added to the bar too (events there bubble through the studio's document).
+      var gid = document.getElementById.bind(document), qs = document.querySelector.bind(document), qsa = document.querySelectorAll.bind(document);
+      document.getElementById = function (id) { return gid(id) || bar.querySelector('#' + CSS.escape(id)); };
+      document.querySelector = function (sel) { return qs(sel) || bar.querySelector(sel); };
+      document.querySelectorAll = function (sel) {
+        var extra = bar.querySelectorAll(sel);
+        return extra.length ? Array.prototype.slice.call(qsa(sel)).concat(Array.prototype.slice.call(extra)) : qsa(sel);
+      };
+      var add = document.addEventListener.bind(document), remove = document.removeEventListener.bind(document);
+      var BAR_EVENTS = ['click', 'input', 'change', 'keydown', 'submit', 'focusout'];
+      document.addEventListener = function (type, fn, opts) { add(type, fn, opts); if (BAR_EVENTS.indexOf(type) >= 0) bar.addEventListener(type, fn, opts); };
+      document.removeEventListener = function (type, fn, opts) { remove(type, fn, opts); bar.removeEventListener(type, fn, opts); };
+      // Leaving this page takes its bar with it.
+      addEventListener('pagehide', function () { bar.remove(); });
+    })();
+  </script>
+  <style>
+    /* The bar has moved out: nothing is above the page now. */
+    body.bar-out .pl, body.bar-out .ov { height: 100vh !important; }
+    body.bar-out .sv-table thead th, body.bar-out .co-table thead th { top: 0 !important; }
+  </style>
 
   {% block wide %}
   <div class="container">

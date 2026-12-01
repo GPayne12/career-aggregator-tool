@@ -42,6 +42,7 @@
       <svg id="pl-svg" role="img" aria-label="Applications by stage; higher in a lane moved more recently"></svg>
       <div class="pl-key pl-key--left" id="key-left" aria-hidden="true"></div>
       <div class="pl-key pl-key--right" id="key-right" aria-hidden="true"></div>
+      <div class="pl-phased" id="phased" aria-label="Phased out"></div>
       <div class="pl-tip" id="tip" hidden></div>
       <p class="pl-empty" id="empty" hidden>No applications yet. Save postings in Survey, or use + Add application.</p>
     </div>
@@ -107,6 +108,17 @@
   .pl-key--left { left:20px; } .pl-key--right { right:20px; }
   .pl-key div { display:flex; align-items:center; gap:7px; font-size:13px; color:var(--ink2); white-space:nowrap; }
 
+  /* Phased out: the chewed postings, along the field's foot */
+  .pl-phased { position:absolute; z-index:2; display:flex; flex-wrap:wrap; align-content:flex-start; gap:4px 6px; overflow:auto; box-sizing:border-box; padding:0 10px 8px; }
+  .pl-phased:empty { display:none; }
+  html body .ph-chip { all:unset; box-sizing:border-box; cursor:pointer; max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+                       padding:3px 9px; border-radius:999px; border:1px solid #ddd8ce; background:var(--paper); font:12px var(--serif) !important; color:var(--ink2) !important; }
+  html body .ph-chip span { color:var(--ink3); }
+  html body .ph-chip:hover, html body .ph-chip.is-sel { border-color:var(--ink3); color:var(--ink) !important; }
+  html body .ph-chip.is-sel { box-shadow:0 0 0 1.5px var(--ink); }
+  html body .ph-chip.is-dim { display:none; }
+  .pl-list h3 i.ph { background:#c9c3b8; }
+
   /* Tooltip */
   .pl-tip { position:absolute; z-index:6; pointer-events:none; max-width:300px; padding:10px 12px; border-radius:8px; background:#1a1916; color:#ece9e2;
             box-shadow:0 6px 20px rgba(0,0,0,.25); font:13px/1.45 var(--serif); }
@@ -130,14 +142,18 @@
   html body .pl-close { all:unset; position:absolute; top:18px; right:18px; cursor:pointer; padding:4px 6px; border-radius:6px; font:500 12px var(--mono) !important; color:var(--ink2) !important; }
   html body .pl-close:hover { background:var(--surface); }
 
-  .stages { display:flex; flex-wrap:wrap; gap:4px; }
-  html body .stage-btn { all:unset; box-sizing:border-box; cursor:pointer; padding:5px 10px; border-radius:999px; border:1px solid var(--line); background:var(--paper);
-                         font:500 12px var(--mono) !important; color:var(--ink2) !important; }
-  html body .stage-btn:hover { border-color:var(--ink3); color:var(--ink) !important; }
-  html body .stage-btn.is-on { color:#fff !important; border-color:transparent; }
+  /* Stage: one line, one control, the current stage filled */
+  .stages { display:flex; flex-wrap:nowrap; border:1px solid var(--line); border-radius:999px; overflow:hidden; background:var(--paper); margin-bottom:16px; }
+  html body .stage-btn { all:unset; box-sizing:border-box; cursor:pointer; flex:1 1 auto; text-align:center; white-space:nowrap; padding:4px 6px;
+                         font:500 11px var(--mono) !important; color:var(--ink2) !important; }
+  html body .stage-btn + .stage-btn { border-left:1px solid var(--hair); }
+  html body .stage-btn:hover { background:var(--surface); color:var(--ink) !important; }
+  html body .stage-btn.is-on { color:#fff !important; font-weight:700 !important; }
   html body .stage-btn.is-decline { color:var(--miss) !important; }
   html body .stage-btn.is-decline.is-on { color:#fff !important; background:#a39c90; }
-  .pl-panel p.keys { margin-top:8px; font:12px var(--mono); color:var(--ink3); }
+  .pl-panel h2 a { color:inherit !important; text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px; }
+  .pl-panel h2 a:hover { text-decoration-color:var(--ok); color:var(--ok) !important; }
+  .pl-panel h2 a .go { font:600 15px var(--mono); color:var(--ok); margin-left:6px; text-decoration:none; display:inline-block; }
   .facts { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-size:15px; margin:0; }
   .facts dt { font:12px var(--mono); color:var(--ink3); padding-top:3px; }
   .facts dd { margin:0; }
@@ -206,7 +222,7 @@
   const SURFACE = '#faf9f7', DAY = 864e5;
   const embedded = document.body.classList.contains('embedded');
 
-  let items = [], byId = {}, version = null, selected = null, mode = null, view = 'field', phasedOut = 0;
+  let items = [], byId = {}, version = null, selected = null, mode = null, view = 'field', phasedOut = 0, phased = [], selectedChew = null;
   let sim = null, nodesSel = null, geo = null, layoutKey = '';
   const pulseUntil = new Map();   // id → time: pulse what just moved
   const mine = new Map();         // id → time: moves made here (so the poll doesn't announce them)
@@ -227,6 +243,7 @@
     version = d.version;
     items = d.items;
     phasedOut = d.phased_out || 0;
+    phased = d.phased_out_items || [];
     byId = Object.fromEntries(items.map(a => [a.id, a]));
     // What moved elsewhere (Render, another tab) pulses, and says so.
     const moved = items.filter(a => before[a.id] && before[a.id].status !== a.status && !((mine.get(a.id) || 0) > Date.now() - 15000));
@@ -267,7 +284,7 @@
   // ── Geometry: four lanes across, phased out along the foot, key below ───────
   function geometry(W, H) {
     const pad = 20, top = 40, keyH = 40, gap = 14;
-    const stripH = Math.max(64, Math.min(120, H * .15));
+    const stripH = phasedOut ? Math.max(84, Math.min(180, H * .22)) : Math.max(64, Math.min(120, H * .15));
     const y1 = H - keyH - stripH - gap;
     const n = Object.fromEntries(ORDER.map(k => [k, items.filter(a => stageOf(a) === k).length]));
     // Busier lanes get a little more room.
@@ -318,8 +335,11 @@
     lanesG.append('rect').attr('class', 'lane-drop').attr('data-lane', 'rejected').attr('x', st.x0).attr('y', st.y0).attr('width', st.x1 - st.x0).attr('height', st.y1 - st.y0).attr('rx', 10);
     const dt = lanesG.append('text').attr('class', 'lane-name').attr('x', st.x0 + 10).attr('y', st.y0 + 18);
     dt.append('tspan').text('Phased out '); dt.append('tspan').attr('class', 'n').text(st.n ? `${st.n} chewed` : '');
-    lanesG.append('text').attr('class', 'age-tick').attr('x', (st.x0 + st.x1) / 2).attr('y', (st.y0 + st.y1) / 2 + 8).attr('text-anchor', 'middle')
+    (st.n
+      ? lanesG.append('text').attr('class', 'age-tick').attr('x', st.x1 - 10).attr('y', st.y0 + 18).attr('text-anchor', 'end')
+      : lanesG.append('text').attr('class', 'age-tick').attr('x', (st.x0 + st.x1) / 2).attr('y', (st.y0 + st.y1) / 2 + 8).attr('text-anchor', 'middle'))
       .text('Drop here to phase out: the application is chewed');
+    renderPhased(st);
     // Age guides, faint, across the lanes.
     const l0 = geo.lanes[0];
     [[0, 'today'], [7, '1 wk'], [30, '1 mo']].forEach(([d, label]) => {
@@ -452,6 +472,7 @@
       if (!r.ok) throw new Error(r.status);
       const d = await r.json();
       version = null;
+      await load();
       toast(`Phased out and chewed: ${a.title} · ${a.company}`, async () => {
         const u = await fetch(`/api/chews/${d.chew_id}`, { method: 'DELETE' });
         if (!(u.ok || u.status === 204)) return toast(`Couldn't bring back ${a.title}.`);
@@ -497,13 +518,14 @@
 
   // ── Select and the drawer ─────────────────────────────────────────────────
   function select(id) {
-    selected = id; mode = id == null ? null : 'item';
+    selected = id; mode = id == null ? null : 'item'; selectedChew = null; markPhased();
     if (nodesSel) nodesSel.classed('is-sel', d => d.id === selected);
     renderPanel();
   }
   function renderPanel() {
     const panel = document.getElementById('panel');
     if (mode === 'add') return;   // the add form keeps what's typed
+    if (mode === 'chewed') return renderChewedPanel();
     const a = byId[selected];
     panel.hidden = !a;
     if (!a) { panel.innerHTML = ''; mode = null; return; }
@@ -515,13 +537,14 @@
         style="${s === st.key && st.key !== 'rejected' ? `background:${st.color}` : ''}">${st.label}</button>`;
     panel.innerHTML = `
       <button type="button" class="pl-close" data-act="close" aria-label="Close">Close ×</button>
-      <h2>${esc(a.title)}</h2>
+      <h2>${embedded
+        ? `<a href="#" data-act="prepare" title="Open this application in Render, on the Resume tab">${esc(a.title)}<span class="go">→</span></a>`
+        : esc(a.title)}</h2>
       <p class="pl-panel-co">${esc(a.company)}${a.location ? ` · ${esc(a.location)}` : ''}</p>
       <p class="muted"><a href="${esc(a.url)}" target="_blank" rel="noopener">Open the posting ↗</a>${a.salary ? ` · ${esc(a.salary)}` : ''}</p>
 
       <h3>Stage</h3>
       <div class="stages">${STAGES.map(btn).join('')}${btn(PHASED_OUT)}</div>
-      <p class="keys">← → move a stage · P phase out (chews it) · Esc close</p>
 
       <dl class="facts">
         <dt>here</dt><dd>${d < 1 ? 'moved today' : span(d)}${isQuiet(a) ? ' <span class="muted">· gone quiet</span>' : ''}</dd>
@@ -545,8 +568,61 @@
     if (draft) { const box = document.getElementById('notes'); box.value = draft.value; box.focus(); box.setSelectionRange(draft.start, draft.end); }
   }
 
+  // A phased-out posting: what it was, and Undo (the chew's undo) to bring it back.
+  // Older entries left as Archived or Phased out before phasing out chewed; Undo
+  // returns those to Applied if they had been applied to, else Saved (chew_store.restore).
+  const LIVE = new Set(ORDER);
+  const fromLabel = c => LIVE.has(c.from) ? STAGE[c.from].label : c.from === 'archived' ? 'Archived (older)' : 'Phased out (older)';
+  const backTo = c => LIVE.has(c.from) ? STAGE[c.from].label : c.applied_date ? 'Applied' : 'Saved';
+  function selectChewed(chewId) {
+    selected = null; selectedChew = chewId; mode = 'chewed';
+    if (nodesSel) nodesSel.classed('is-sel', false);
+    hideTip(); renderPanel(); markPhased();
+  }
+  function renderChewedPanel() {
+    const panel = document.getElementById('panel');
+    const c = phased.find(x => x.chew_id === selectedChew);
+    if (!c) { mode = null; selectedChew = null; panel.hidden = true; panel.innerHTML = ''; markPhased(); return; }
+    panel.hidden = false;
+    panel.innerHTML = `
+      <button type="button" class="pl-close" data-act="close" aria-label="Close">Close ×</button>
+      <h2>${esc(c.title)}</h2>
+      <p class="pl-panel-co">${esc(c.company)}${c.location ? ` · ${esc(c.location)}` : ''}</p>
+      ${c.url ? `<p class="muted"><a href="${esc(c.url)}" target="_blank" rel="noopener">Open the posting ↗</a></p>` : ''}
+      <h3>Phased out · chewed</h3>
+      <dl class="facts">
+        <dt>from</dt><dd>${fromLabel(c)}</dd>
+        <dt>when</dt><dd>${fmtDate(c.chewed_at)} <span class="muted">· ${span((Date.now() - when(c.chewed_at)) / DAY)}${(Date.now() - when(c.chewed_at)) / DAY < 1 ? '' : ' ago'}</span></dd>
+        ${c.applied_date ? `<dt>applied</dt><dd>${fmtDate(c.applied_date)}</dd>` : ''}
+      </dl>
+      <p class="muted" style="margin-top:10px">Kept as data in Survey's Chewed pile, off the list for good.</p>
+      <div class="row"><button type="button" class="pl-btn" data-act="restore">Bring it back to ${backTo(c)}</button></div>`;
+  }
+  function renderPhased(st) {
+    const box = document.getElementById('phased');
+    Object.assign(box.style, { left: st.x0 + 'px', top: st.y0 + 28 + 'px', width: st.x1 - st.x0 + 'px', height: Math.max(0, st.y1 - st.y0 - 32) + 'px' });
+    box.innerHTML = phased.map(c => `<button type="button" class="ph-chip" data-chew="${c.chew_id}"
+      title="${esc(c.title)} · ${esc(c.company)} · phased out ${fmtDate(c.chewed_at)}">${esc(c.title)} <span>· ${esc(c.company)}</span></button>`).join('');
+    markPhased(); applyFind();
+  }
+  function markPhased() {
+    document.querySelectorAll('[data-chew]').forEach(el => el.classList.toggle('is-sel', mode === 'chewed' && Number(el.dataset.chew) === selectedChew));
+  }
+  document.getElementById('phased').addEventListener('click', e => {
+    const t = e.target.closest('[data-chew]'); if (t) { e.stopPropagation(); selectChewed(Number(t.dataset.chew)); }
+  });
+
   document.getElementById('panel').addEventListener('click', async e => {
     const t = e.target.closest('[data-stage], [data-act]'); if (!t) return;
+    if (t.dataset.act === 'restore' && mode === 'chewed') {
+      const c = phased.find(x => x.chew_id === selectedChew); if (!c) return;
+      t.disabled = true; t.textContent = 'Bringing it back…';
+      const r = await fetch(`/api/chews/${c.chew_id}`, { method: 'DELETE' });
+      if (!(r.ok || r.status === 204)) { t.disabled = false; t.textContent = 'Try again'; return toast(`Couldn't bring back ${c.title}.`); }
+      closePanel(); await load(); toast(`Brought back: ${c.title} · ${c.company}`);
+      return;
+    }
+    if (t.dataset.act === 'prepare') e.preventDefault();
     const a = byId[selected];
     if (t.dataset.stage && a) return move(a.id, t.dataset.stage);
     const act = t.dataset.act;
@@ -572,7 +648,7 @@
   document.getElementById('panel').addEventListener('focusout', e => { if (e.target.id === 'notes') saveNotes(); });
   document.getElementById('panel').addEventListener('keydown', e => { if (e.target.id === 'notes' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveNotes(); } });
 
-  function closePanel() { mode = null; select(null); }
+  function closePanel() { mode = null; selectedChew = null; select(null); markPhased(); }
   document.getElementById('field').addEventListener('click', () => { if (selected != null) closePanel(); });
 
   // Keys: ← → move the selected application a stage, P phases it out, Esc closes.
@@ -632,6 +708,8 @@
     const hit = a => !q || a.title.toLowerCase().includes(q) || a.company.toLowerCase().includes(q);
     if (nodesSel) nodesSel.classed('is-dim', d => !hit(d.a));
     document.querySelectorAll('.pl-table tr[data-id]').forEach(tr => tr.classList.toggle('is-dim', !hit(byId[tr.dataset.id])));
+    const byChew = Object.fromEntries(phased.map(c => [c.chew_id, c]));
+    document.querySelectorAll('[data-chew]').forEach(el => { const c = byChew[el.dataset.chew]; el.classList.toggle('is-dim', !!c && !hit({ title: c.title || '', company: c.company || '' })); });
   }
   document.getElementById('find').addEventListener('input', applyFind);
 
@@ -646,12 +724,21 @@
         <td class="age${isQuiet(a) ? ' is-quiet' : ''}">${span(daysIn(a))}</td>
         <td class="prep">${PREP_STAGES.has(stageOf(a)) ? `${a.prep}/${a.prep_steps}` : ''}</td>
         <td><select data-move="${a.id}" aria-label="Stage">${[...STAGES, PHASED_OUT].map(o => `<option value="${o.key}"${o.key === stageOf(a) ? ' selected' : ''}>${o.label}</option>`).join('')}</select></td>
-      </tr>`).join('')}</tbody></table>`).join('') || '<p class="pl-empty" style="position:static">No applications yet.</p>';
+      </tr>`).join('')}</tbody></table>`).join('') + (phased.length ? `
+      <h3><i class="ph"></i>Phased out · ${phased.length} chewed</h3>
+      <table class="pl-table"><colgroup><col class="c-t"><col class="c-c"><col class="c-a"><col class="c-p"><col class="c-s"></colgroup><tbody>
+      ${phased.map(c => `<tr data-chew="${c.chew_id}">
+        <td><span class="t">${esc(c.title)}</span></td><td>${esc(c.company)}</td>
+        <td class="age">${fmtDate(c.chewed_at)}</td><td class="prep"></td>
+        <td class="age">from ${fromLabel(c)}</td>
+      </tr>`).join('')}</tbody></table>` : '')
+      || '<p class="pl-empty" style="position:static">No applications yet.</p>';
   }
   document.getElementById('list').addEventListener('change', e => { const s = e.target.closest('[data-move]'); if (s) move(Number(s.dataset.move), s.value); });
   document.getElementById('list').addEventListener('click', e => {
     if (e.target.closest('select')) return;
-    const tr = e.target.closest('tr[data-id]'); if (tr) select(Number(tr.dataset.id));
+    const tr = e.target.closest('tr[data-id]'); if (tr) return select(Number(tr.dataset.id));
+    const ch = e.target.closest('tr[data-chew]'); if (ch) selectChewed(Number(ch.dataset.chew));
   });
 
   document.querySelectorAll('.bar3-views .bar3-item').forEach(b => b.addEventListener('click', () => {

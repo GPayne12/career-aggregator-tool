@@ -235,3 +235,23 @@ class PipelineJob(Base):
             "stage_changed_date": self.stage_changed_date.isoformat() if self.stage_changed_date else None,
             "notes": self.notes,
         }
+
+
+class Lead(Base):
+    """A position seen somewhere else (a screenshot dropped into the studio's Ingest)
+    and not yet found on the company's own careers site. Survey lists open leads under
+    "To verify"; verifying with the posting's address makes it a Job."""
+    __tablename__ = "leads"
+
+    id = Column(Integer, primary_key=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), nullable=False)
+    title = Column(String(500), nullable=False)
+    location = Column(String(255), nullable=True)
+    salary = Column(String(255), nullable=True)
+    posted_text = Column(String(100), nullable=True)   # as seen: "6 hours ago"
+    posted_date = Column(DateTime, nullable=True)       # roughly, from that
+    source = Column(String(30), default="screenshot")
+    state = Column(String(20), default="open")          # open, verified, not_listed
+    job_id = Column(Integer, nullable=True)             # the Job it became
+    created_at = Column(DateTime, default=datetime.utcnow)
+    resolved_at = Column(DateTime, nullable=True)
