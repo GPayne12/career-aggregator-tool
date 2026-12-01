@@ -194,14 +194,14 @@ def company_field(db: Session = Depends(get_db)):
             "changed": p.stage_changed_date.isoformat() if p.stage_changed_date else None,
         })
 
-    # Phased-out applications have been chewed and left the Pipeline, but the Overview
+    # Phased-out applications have been digested and left the Pipeline, but the Overview
     # still knows them: a company whose every application was phased out is "closed".
-    from models import Chew
-    from chew_store import PIPELINE_SOURCE
-    for c in db.query(Chew).filter(Chew.source == PIPELINE_SOURCE, Chew.company_id != None).order_by(Chew.created_at.desc()).all():
+    from models import Digest
+    from digest_store import PIPELINE_SOURCE
+    for c in db.query(Digest).filter(Digest.source == PIPELINE_SOURCE, Digest.company_id != None).order_by(Digest.created_at.desc()).all():
         snap = json.loads(c.context_json or "{}").get("pipeline") or {}
         apps.setdefault(c.company_id, []).append({
-            "id": None, "chew_id": c.id, "title": c.title, "url": c.url, "status": "rejected",
+            "id": None, "digest_id": c.id, "title": c.title, "url": c.url, "status": "rejected",
             "applied_date": snap.get("applied_date"),
             "changed": c.created_at.isoformat() if c.created_at else None,
         })

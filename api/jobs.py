@@ -7,10 +7,10 @@ from pydantic import BaseModel
 from typing import List, Optional
 from datetime import datetime, timedelta
 from database import get_db
-from models import Job, Company, KeywordProfile, PipelineJob, Setting, Removal, Chew
+from models import Job, Company, KeywordProfile, PipelineJob, Setting, Removal, Digest
 from feedback import Lessons, role_key
-from chew import Chewed
-from chew_store import field_terms, load_sets, build_taste, taste_on
+from digestion import Digested
+from digest_store import field_terms, load_sets, build_taste, taste_on
 from profile_terms import (facet_terms, has_term, is_engineering, WINDOW_DAYS, ADJACENT, NOT_ADJACENT,
                            adjacent_title, craft_in, sales_only, CORE_TITLE, LIGHT, light_role, bridge_role, learning_evidence)
 from regions import keep as keep_region
@@ -104,7 +104,7 @@ def _fit(job, via: Optional[str], title_terms: List[str], can: List[str], want: 
                          a learning-adjacent word, or only a generic term
                          ("enablement", "trainer") 20; a customer-experience, AI-hybrid,
                          workforce or design bridge 20; in by its description only
-                         (craft, or the field's language learned from chewed postings) 10
+                         (craft, or the field's language learned from digested postings) 10
       details, up to 50: 5 for each detail from your profile the description names
                          (craft, your skills, your role terms), up to 10 of them.
     A posting with no description to read can't score high: there's little to go on."""
@@ -196,8 +196,8 @@ def search_jobs(
     all_rows = base_query.order_by(Job.posted_date.desc()).all()
     pipeline = {pj.job_id: pj for pj in db.query(PipelineJob).filter(PipelineJob.job_id != None).all()}
     lessons = Lessons(db.query(Removal).all())
-    chewed = Chewed(db.query(Chew).all())
-    # What chewed postings taught: the field's language George accepted (it counts as
+    digested = Digested(db.query(Digest).all())
+    # What digested postings taught: the field's language George accepted (it counts as
     # detail, and two of its phrases in a description let a posting in), and taste.
     field = field_terms(db)
     if selected_ids:
@@ -218,8 +218,8 @@ def search_jobs(
             continue
         if lessons.removed(job):
             continue          # removed from Survey: it doesn't come back
-        if chewed.has(job):
-            continue          # chewed: kept as data, off the list for good
+        if digested.has(job):
+            continue          # digested: kept as data, off the list for good
         track, via, title_terms = None, None, []
         if want_facets and is_engineering(job.title):
             continue          # engineering titles count for neither track
@@ -247,7 +247,7 @@ def search_jobs(
             elif craft_in(job.description) and not sales_only(job.title):
                 track, via = "learning", "text"
             elif field and not sales_only(job.title) and sum(1 for t in field if has_term(job.description, t)) >= 2:
-                # Two phrases of the field's language, learned from chewed postings.
+                # Two phrases of the field's language, learned from digested postings.
                 track, via = "learning", "field"
             else:
                 continue
@@ -256,13 +256,13 @@ def search_jobs(
         days_old = (datetime.utcnow() - job.posted_date).days if job.posted_date else 0
         score, matched = _fit(job, via, title_terms, can_keywords, want_keywords)
         if taste is not None:
-            # Taste only lifts: a posting like the ones pursued, and unlike the ones chewed.
+            # Taste only lifts: a posting like the ones pursued, and unlike the ones digested.
             up, why = taste.adjust(job.title, job.description, job.location_type)
             if up:
                 score, matched = min(100, score + up), (matched + why)
-        n_chewed = chewed.roles.get(role_key(job.title), 0)
-        if n_chewed:
-            matched = matched + [f"a role you chewed{f' ×{n_chewed}' if n_chewed > 1 else ''}"]
+        n_digested = digested.roles.get(role_key(job.title), 0)
+        if n_digested:
+            matched = matched + [f"a role you digested{f' ×{n_digested}' if n_digested > 1 else ''}"]
         pj = pipeline.get(job.id)
         results.append(JobResponse(
             job_id=job.id,
@@ -301,7 +301,7 @@ def search_jobs(
 @router.post("/{job_id}/remove")
 def remove_job(job_id: int, db: Session = Depends(get_db)):
     """Remove a posting from Survey for good. One click, no question: what Survey
-    learns comes from chewed postings, not from removed ones."""
+    learns comes from digested postings, not from removed ones."""
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")

@@ -15,6 +15,13 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 def init_db():
     """Create all tables in the database"""
+    # 2026-12-01: "chew" became "digest" (and the intake of new leads took the name
+    # "chew"). Rename the old table before create_all would make an empty new one.
+    with engine.connect() as conn:
+        names = {r[0] for r in conn.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))}
+        if "chews" in names and "digests" not in names:
+            conn.execute(text("ALTER TABLE chews RENAME TO digests"))
+            conn.commit()
     Base.metadata.create_all(bind=engine)
     with engine.connect() as conn:
         for stmt in [

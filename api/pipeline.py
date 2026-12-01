@@ -11,15 +11,15 @@ from urllib.parse import urlparse
 from database import SessionLocal, get_db
 from posting import fetch_posting_text
 from drop import read_posting
-from models import PipelineJob, Job, Company, Chew
-from chew_store import LIVE_STATUSES, PIPELINE_SOURCE, phase_out, phased_out_count
+from models import PipelineJob, Job, Company, Digest
+from digest_store import LIVE_STATUSES, PIPELINE_SOURCE, phase_out, phased_out_count
 
 router = APIRouter(prefix="/api/pipeline", tags=["pipeline"])
 
 # Everything before applying is saved; how far Render's preparation has got is
 # the checklist (the arc on Pipeline's dots), not a stage.
-# rejected ("Phased out") is a move, never a stored stage: phasing out chews the
-# application (chew_store.phase_out) and it leaves the Pipeline. Undo is the chew's undo.
+# rejected ("Phased out") is a move, never a stored stage: phasing out digests the
+# application (digest_store.phase_out) and it leaves the Pipeline. Undo is the digest's undo.
 STATUSES = list(LIVE_STATUSES) + ["rejected"]
 MAX_WORK_BYTES = 2_000_000
 
@@ -49,9 +49,9 @@ class PipelineJobResponse(BaseModel):
     has_suggestions: bool = False
     has_letter: bool = False
     checklist: Optional[dict] = None
-    # Set when this move phased the application out: the chew it became (DELETE
-    # /api/chews/{chew_id} puts it back).
-    chew_id: Optional[int] = None
+    # Set when this move phased the application out: the digest it became (DELETE
+    # /api/digests/{digest_id} puts it back).
+    digest_id: Optional[int] = None
 
 
 class PipelineSaveRequest(BaseModel):
@@ -470,18 +470,18 @@ def pipeline_field(db: Session = Depends(get_db)):
             "has_suggestions": p["has_suggestions"], "has_letter": p["has_letter"],
             "has_posting": bool(pj.posting_text), "checklist": check,
         })
-    # Phased out: chewed applications, newest first. They left the Pipeline, but the
-    # field lists them along its foot (and Undo there is the chew's undo).
+    # Phased out: digested applications, newest first. They left the Pipeline, but the
+    # field lists them along its foot (and Undo there is the digest's undo).
     phased = []
-    for ch in db.query(Chew).filter(Chew.source == PIPELINE_SOURCE).order_by(Chew.created_at.desc(), Chew.id.desc()).all():
+    for ch in db.query(Digest).filter(Digest.source == PIPELINE_SOURCE).order_by(Digest.created_at.desc(), Digest.id.desc()).all():
         ctx = json.loads(ch.context_json or "{}")
         c = companies.get(ch.company_id)
         phased.append({
-            "chew_id": ch.id, "title": ch.title, "company": c.name if c else "Unknown",
+            "digest_id": ch.id, "title": ch.title, "company": c.name if c else "Unknown",
             "location": ch.location, "url": ch.url,
             "from": ctx.get("phased_out_from") or (ctx.get("pipeline") or {}).get("status"),
             "applied_date": (ctx.get("pipeline") or {}).get("applied_date"),
-            "chewed_at": ch.created_at.isoformat() if ch.created_at else None,
+            "digested_at": ch.created_at.isoformat() if ch.created_at else None,
         })
     return {"version": _version(db), "items": items, "phased_out": len(phased), "phased_out_items": phased}
 
@@ -515,13 +515,13 @@ def update_pipeline_job(
         raise HTTPException(status_code=400, detail=f"Invalid status: {request.status}")
 
     if request.status == "rejected":
-        # Phased out: chewed. The answer describes the entry as it leaves.
+        # Phased out: digested. The answer describes the entry as it leaves.
         if request.notes is not None:
             pipeline_job.notes = request.notes
         gone = get_pipeline_job_response(pipeline_job, db)
         c = phase_out(db, pipeline_job)
         db.commit()
-        return gone.copy(update={"status": "rejected", "chew_id": c.id,
+        return gone.copy(update={"status": "rejected", "digest_id": c.id,
                                  "stage_changed_date": c.created_at.isoformat()})
 
     moved = pipeline_job.status != request.status

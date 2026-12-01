@@ -1,12 +1,14 @@
-"""Ingest: what the studio's Ingest portal read from a screenshot, triaged into Search.
+"""Chew: what the studio's Chew portal read from a screenshot, triaged into Search.
 
-  POST /api/ingest/match     {rows: [{title, company}]}       what's already here, per row
-  POST /api/ingest/website   {name}                           a company's primary website (discovery)
-  POST /api/ingest/company   {name, website}                  add it to Landscape (name + website only)
-  POST /api/ingest/position  {title, company, website, ...}   add it to Survey as a lead to verify
-  GET  /api/ingest/leads                                      Survey's "To verify" list
-  POST /api/ingest/leads/{id}/verify   {url}                  found on the careers site: a real posting
-  POST /api/ingest/leads/{id}/dismiss                         not listed there
+  POST /api/chew/match     {rows: [{title, company}]}       what's already here, per row
+  POST /api/chew/website   {name}                           a company's primary website (discovery)
+  POST /api/chew/company   {name, website}                  add it to Landscape (name + website only)
+  POST /api/chew/position  {title, company, website, ...}   add it to Survey as a lead to verify
+  GET  /api/chew/leads                                      Survey's "To verify" list
+  POST /api/chew/leads/{id}/verify   {url}                  found on the careers site: a real posting
+  POST /api/chew/leads/{id}/dismiss                         not listed there
+  POST /api/chew/leads/{id}/remove                          off the list, not wanted (× in Survey)
+  POST /api/chew/leads/{id}/reopen                          undo either
 
 A lead is a position seen somewhere else (a LinkedIn screenshot) and not yet found on
 the company's own careers site. It isn't a Job: the scraper closes and prunes Jobs by
@@ -26,7 +28,7 @@ from models import Company, Job, Lead, PipelineJob
 from posting import fetch_posting_text
 from api.discovery import cached, run_many
 
-router = APIRouter(prefix="/api/ingest", tags=["ingest"])
+router = APIRouter(prefix="/api/chew", tags=["chew"])
 
 
 def _title_key(t: str) -> str:
@@ -233,6 +235,28 @@ def verify(lead_id: int, body: VerifyIn, background: BackgroundTasks, db: Sessio
     if not job.description:
         background.add_task(_describe, job.id, url)
     return {"job_id": job.id}
+
+
+@router.post("/leads/{lead_id}/remove")
+def remove(lead_id: int, db: Session = Depends(get_db)):
+    """Off the list, no verdict: not wanted. Kept as a row; reopen brings it back."""
+    lead = db.query(Lead).filter(Lead.id == lead_id, Lead.state == "open").first()
+    if not lead:
+        raise HTTPException(status_code=404, detail="That lead isn't open.")
+    lead.state, lead.resolved_at = "removed", datetime.utcnow()
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/leads/{lead_id}/reopen")
+def reopen(lead_id: int, db: Session = Depends(get_db)):
+    """Undo a remove (or a Not listed): back on the list."""
+    lead = db.query(Lead).filter(Lead.id == lead_id, Lead.state.in_(["removed", "not_listed"])).first()
+    if not lead:
+        raise HTTPException(status_code=404, detail="Nothing to bring back.")
+    lead.state, lead.resolved_at = "open", None
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/leads/{lead_id}/dismiss")

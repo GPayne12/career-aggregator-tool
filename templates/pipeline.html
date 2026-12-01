@@ -5,8 +5,8 @@
 {#- Pipeline: every application as a dot, flowing left to right through its stages.
     Read it like the Overview:
       lane (left → right)     saved · applied · interviewing · offer
-      the strip along the foot phase out: drop a dot there and the application is chewed
-                              (it leaves the Pipeline and joins Survey's Chewed pile; Undo brings it back)
+      the strip along the foot phase out: drop a dot there and the application is digested
+                              (it leaves the Pipeline and joins Survey's Digested pile; Undo brings it back)
       height in a lane        how long since it last moved: fresh at the top, sinking with age
       colour                  the stage group, matching the Overview's bands
       size                    the company's interest, 0 to 9 (motivation + advocacy + postings)
@@ -108,7 +108,7 @@
   .pl-key--left { left:20px; } .pl-key--right { right:20px; }
   .pl-key div { display:flex; align-items:center; gap:7px; font-size:13px; color:var(--ink2); white-space:nowrap; }
 
-  /* Phased out: the chewed postings, along the field's foot */
+  /* Phased out: the digested postings, along the field's foot */
   .pl-phased { position:absolute; z-index:2; display:flex; flex-wrap:wrap; align-content:flex-start; gap:4px 6px; overflow:auto; box-sizing:border-box; padding:0 10px 8px; }
   .pl-phased:empty { display:none; }
   html body .ph-chip { all:unset; box-sizing:border-box; cursor:pointer; max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
@@ -212,8 +212,8 @@
     { key: 'interviewing', label: 'Interviewing', color: '#c47f00', quiet: 10 },
     { key: 'offer',        label: 'Offer',        color: '#c47f00', quiet: 5 },
   ];
-  // Phased out isn't a place an application stays: phasing out chews it, the same as
-  // Chew in Survey. It leaves the Pipeline and its posting joins the Chewed pile.
+  // Phased out isn't a place an application stays: phasing out digests it, the same as
+  // Digest in Survey. It leaves the Pipeline and its posting joins the Digested pile.
   const PHASED_OUT = { key: 'rejected', label: 'Phased out', color: '#c9c3b8', quiet: Infinity };
   const STAGE = Object.fromEntries([...STAGES, PHASED_OUT].map(s => [s.key, s]));
   const ORDER = STAGES.map(s => s.key);
@@ -222,7 +222,7 @@
   const SURFACE = '#faf9f7', DAY = 864e5;
   const embedded = document.body.classList.contains('embedded');
 
-  let items = [], byId = {}, version = null, selected = null, mode = null, view = 'field', phasedOut = 0, phased = [], selectedChew = null;
+  let items = [], byId = {}, version = null, selected = null, mode = null, view = 'field', phasedOut = 0, phased = [], selectedDigest = null;
   let sim = null, nodesSel = null, geo = null, layoutKey = '';
   const pulseUntil = new Map();   // id → time: pulse what just moved
   const mine = new Map();         // id → time: moves made here (so the poll doesn't announce them)
@@ -274,7 +274,7 @@
     applyFind();
   }
   function counts() {
-    const live = items;   // everything in the Pipeline is live; phased out has been chewed
+    const live = items;   // everything in the Pipeline is live; phased out has been digested
     document.getElementById('n-prep').textContent = live.filter(a => PREP_STAGES.has(stageOf(a))).length;
     document.getElementById('n-applied').textContent = live.filter(a => a.status === 'applied').length;
     document.getElementById('n-talking').textContent = live.filter(a => a.status === 'interviewing' || a.status === 'offer').length;
@@ -334,11 +334,11 @@
       .attr('fill', 'rgba(201,195,184,.12)');
     lanesG.append('rect').attr('class', 'lane-drop').attr('data-lane', 'rejected').attr('x', st.x0).attr('y', st.y0).attr('width', st.x1 - st.x0).attr('height', st.y1 - st.y0).attr('rx', 10);
     const dt = lanesG.append('text').attr('class', 'lane-name').attr('x', st.x0 + 10).attr('y', st.y0 + 18);
-    dt.append('tspan').text('Phased out '); dt.append('tspan').attr('class', 'n').text(st.n ? `${st.n} chewed` : '');
+    dt.append('tspan').text('Phased out '); dt.append('tspan').attr('class', 'n').text(st.n ? `${st.n} digested` : '');
     (st.n
       ? lanesG.append('text').attr('class', 'age-tick').attr('x', st.x1 - 10).attr('y', st.y0 + 18).attr('text-anchor', 'end')
       : lanesG.append('text').attr('class', 'age-tick').attr('x', (st.x0 + st.x1) / 2).attr('y', (st.y0 + st.y1) / 2 + 8).attr('text-anchor', 'middle'))
-      .text('Drop here to phase out: the application is chewed');
+      .text('Drop here to phase out: the application is digested');
     renderPhased(st);
     // Age guides, faint, across the lanes.
     const l0 = geo.lanes[0];
@@ -459,8 +459,8 @@
   function hideTip() { document.getElementById('tip').hidden = true; }
 
   // ── Moving: at once, with Undo ────────────────────────────────────────────
-  // Phasing out chews the application: it leaves the Pipeline at once, and Undo
-  // (the chew's undo) brings it back at the stage it left, with everything it had.
+  // Phasing out digests the application: it leaves the Pipeline at once, and Undo
+  // (the digest's undo) brings it back at the stage it left, with everything it had.
   async function phaseOut(id) {
     const a = byId[id]; if (!a) return;
     mine.set(id, Date.now());
@@ -473,8 +473,8 @@
       const d = await r.json();
       version = null;
       await load();
-      toast(`Phased out and chewed: ${a.title} · ${a.company}`, async () => {
-        const u = await fetch(`/api/chews/${d.chew_id}`, { method: 'DELETE' });
+      toast(`Phased out and digested: ${a.title} · ${a.company}`, async () => {
+        const u = await fetch(`/api/digests/${d.digest_id}`, { method: 'DELETE' });
         if (!(u.ok || u.status === 204)) return toast(`Couldn't bring back ${a.title}.`);
         mine.set(id, Date.now()); pulseUntil.set(id, Date.now() + 8000);
         await load(); if (byId[id]) select(id);
@@ -518,14 +518,14 @@
 
   // ── Select and the drawer ─────────────────────────────────────────────────
   function select(id) {
-    selected = id; mode = id == null ? null : 'item'; selectedChew = null; markPhased();
+    selected = id; mode = id == null ? null : 'item'; selectedDigest = null; markPhased();
     if (nodesSel) nodesSel.classed('is-sel', d => d.id === selected);
     renderPanel();
   }
   function renderPanel() {
     const panel = document.getElementById('panel');
     if (mode === 'add') return;   // the add form keeps what's typed
-    if (mode === 'chewed') return renderChewedPanel();
+    if (mode === 'digested') return renderDigestedPanel();
     const a = byId[selected];
     panel.hidden = !a;
     if (!a) { panel.innerHTML = ''; mode = null; return; }
@@ -568,56 +568,56 @@
     if (draft) { const box = document.getElementById('notes'); box.value = draft.value; box.focus(); box.setSelectionRange(draft.start, draft.end); }
   }
 
-  // A phased-out posting: what it was, and Undo (the chew's undo) to bring it back.
-  // Older entries left as Archived or Phased out before phasing out chewed; Undo
-  // returns those to Applied if they had been applied to, else Saved (chew_store.restore).
+  // A phased-out posting: what it was, and Undo (the digest's undo) to bring it back.
+  // Older entries left as Archived or Phased out before phasing out digested; Undo
+  // returns those to Applied if they had been applied to, else Saved (digest_store.restore).
   const LIVE = new Set(ORDER);
   const fromLabel = c => LIVE.has(c.from) ? STAGE[c.from].label : c.from === 'archived' ? 'Archived (older)' : 'Phased out (older)';
   const backTo = c => LIVE.has(c.from) ? STAGE[c.from].label : c.applied_date ? 'Applied' : 'Saved';
-  function selectChewed(chewId) {
-    selected = null; selectedChew = chewId; mode = 'chewed';
+  function selectDigested(digestId) {
+    selected = null; selectedDigest = digestId; mode = 'digested';
     if (nodesSel) nodesSel.classed('is-sel', false);
     hideTip(); renderPanel(); markPhased();
   }
-  function renderChewedPanel() {
+  function renderDigestedPanel() {
     const panel = document.getElementById('panel');
-    const c = phased.find(x => x.chew_id === selectedChew);
-    if (!c) { mode = null; selectedChew = null; panel.hidden = true; panel.innerHTML = ''; markPhased(); return; }
+    const c = phased.find(x => x.digest_id === selectedDigest);
+    if (!c) { mode = null; selectedDigest = null; panel.hidden = true; panel.innerHTML = ''; markPhased(); return; }
     panel.hidden = false;
     panel.innerHTML = `
       <button type="button" class="pl-close" data-act="close" aria-label="Close">Close ×</button>
       <h2>${esc(c.title)}</h2>
       <p class="pl-panel-co">${esc(c.company)}${c.location ? ` · ${esc(c.location)}` : ''}</p>
       ${c.url ? `<p class="muted"><a href="${esc(c.url)}" target="_blank" rel="noopener">Open the posting ↗</a></p>` : ''}
-      <h3>Phased out · chewed</h3>
+      <h3>Phased out · digested</h3>
       <dl class="facts">
         <dt>from</dt><dd>${fromLabel(c)}</dd>
-        <dt>when</dt><dd>${fmtDate(c.chewed_at)} <span class="muted">· ${span((Date.now() - when(c.chewed_at)) / DAY)}${(Date.now() - when(c.chewed_at)) / DAY < 1 ? '' : ' ago'}</span></dd>
+        <dt>when</dt><dd>${fmtDate(c.digested_at)} <span class="muted">· ${span((Date.now() - when(c.digested_at)) / DAY)}${(Date.now() - when(c.digested_at)) / DAY < 1 ? '' : ' ago'}</span></dd>
         ${c.applied_date ? `<dt>applied</dt><dd>${fmtDate(c.applied_date)}</dd>` : ''}
       </dl>
-      <p class="muted" style="margin-top:10px">Kept as data in Survey's Chewed pile, off the list for good.</p>
+      <p class="muted" style="margin-top:10px">Kept whole in Survey's Digested pile, with everything prepared for it. Its nutrients feed your profile and Survey.</p>
       <div class="row"><button type="button" class="pl-btn" data-act="restore">Bring it back to ${backTo(c)}</button></div>`;
   }
   function renderPhased(st) {
     const box = document.getElementById('phased');
     Object.assign(box.style, { left: st.x0 + 'px', top: st.y0 + 28 + 'px', width: st.x1 - st.x0 + 'px', height: Math.max(0, st.y1 - st.y0 - 32) + 'px' });
-    box.innerHTML = phased.map(c => `<button type="button" class="ph-chip" data-chew="${c.chew_id}"
-      title="${esc(c.title)} · ${esc(c.company)} · phased out ${fmtDate(c.chewed_at)}">${esc(c.title)} <span>· ${esc(c.company)}</span></button>`).join('');
+    box.innerHTML = phased.map(c => `<button type="button" class="ph-chip" data-digest="${c.digest_id}"
+      title="${esc(c.title)} · ${esc(c.company)} · phased out ${fmtDate(c.digested_at)}">${esc(c.title)} <span>· ${esc(c.company)}</span></button>`).join('');
     markPhased(); applyFind();
   }
   function markPhased() {
-    document.querySelectorAll('[data-chew]').forEach(el => el.classList.toggle('is-sel', mode === 'chewed' && Number(el.dataset.chew) === selectedChew));
+    document.querySelectorAll('[data-digest]').forEach(el => el.classList.toggle('is-sel', mode === 'digested' && Number(el.dataset.digest) === selectedDigest));
   }
   document.getElementById('phased').addEventListener('click', e => {
-    const t = e.target.closest('[data-chew]'); if (t) { e.stopPropagation(); selectChewed(Number(t.dataset.chew)); }
+    const t = e.target.closest('[data-digest]'); if (t) { e.stopPropagation(); selectDigested(Number(t.dataset.digest)); }
   });
 
   document.getElementById('panel').addEventListener('click', async e => {
     const t = e.target.closest('[data-stage], [data-act]'); if (!t) return;
-    if (t.dataset.act === 'restore' && mode === 'chewed') {
-      const c = phased.find(x => x.chew_id === selectedChew); if (!c) return;
+    if (t.dataset.act === 'restore' && mode === 'digested') {
+      const c = phased.find(x => x.digest_id === selectedDigest); if (!c) return;
       t.disabled = true; t.textContent = 'Bringing it back…';
-      const r = await fetch(`/api/chews/${c.chew_id}`, { method: 'DELETE' });
+      const r = await fetch(`/api/digests/${c.digest_id}`, { method: 'DELETE' });
       if (!(r.ok || r.status === 204)) { t.disabled = false; t.textContent = 'Try again'; return toast(`Couldn't bring back ${c.title}.`); }
       closePanel(); await load(); toast(`Brought back: ${c.title} · ${c.company}`);
       return;
@@ -648,7 +648,7 @@
   document.getElementById('panel').addEventListener('focusout', e => { if (e.target.id === 'notes') saveNotes(); });
   document.getElementById('panel').addEventListener('keydown', e => { if (e.target.id === 'notes' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveNotes(); } });
 
-  function closePanel() { mode = null; selectedChew = null; select(null); markPhased(); }
+  function closePanel() { mode = null; selectedDigest = null; select(null); markPhased(); }
   document.getElementById('field').addEventListener('click', () => { if (selected != null) closePanel(); });
 
   // Keys: ← → move the selected application a stage, P phases it out, Esc closes.
@@ -708,8 +708,8 @@
     const hit = a => !q || a.title.toLowerCase().includes(q) || a.company.toLowerCase().includes(q);
     if (nodesSel) nodesSel.classed('is-dim', d => !hit(d.a));
     document.querySelectorAll('.pl-table tr[data-id]').forEach(tr => tr.classList.toggle('is-dim', !hit(byId[tr.dataset.id])));
-    const byChew = Object.fromEntries(phased.map(c => [c.chew_id, c]));
-    document.querySelectorAll('[data-chew]').forEach(el => { const c = byChew[el.dataset.chew]; el.classList.toggle('is-dim', !!c && !hit({ title: c.title || '', company: c.company || '' })); });
+    const byDigest = Object.fromEntries(phased.map(c => [c.digest_id, c]));
+    document.querySelectorAll('[data-digest]').forEach(el => { const c = byDigest[el.dataset.digest]; el.classList.toggle('is-dim', !!c && !hit({ title: c.title || '', company: c.company || '' })); });
   }
   document.getElementById('find').addEventListener('input', applyFind);
 
@@ -725,11 +725,11 @@
         <td class="prep">${PREP_STAGES.has(stageOf(a)) ? `${a.prep}/${a.prep_steps}` : ''}</td>
         <td><select data-move="${a.id}" aria-label="Stage">${[...STAGES, PHASED_OUT].map(o => `<option value="${o.key}"${o.key === stageOf(a) ? ' selected' : ''}>${o.label}</option>`).join('')}</select></td>
       </tr>`).join('')}</tbody></table>`).join('') + (phased.length ? `
-      <h3><i class="ph"></i>Phased out · ${phased.length} chewed</h3>
+      <h3><i class="ph"></i>Phased out · ${phased.length} digested</h3>
       <table class="pl-table"><colgroup><col class="c-t"><col class="c-c"><col class="c-a"><col class="c-p"><col class="c-s"></colgroup><tbody>
-      ${phased.map(c => `<tr data-chew="${c.chew_id}">
+      ${phased.map(c => `<tr data-digest="${c.digest_id}">
         <td><span class="t">${esc(c.title)}</span></td><td>${esc(c.company)}</td>
-        <td class="age">${fmtDate(c.chewed_at)}</td><td class="prep"></td>
+        <td class="age">${fmtDate(c.digested_at)}</td><td class="prep"></td>
         <td class="age">from ${fromLabel(c)}</td>
       </tr>`).join('')}</tbody></table>` : '')
       || '<p class="pl-empty" style="position:static">No applications yet.</p>';
@@ -738,7 +738,7 @@
   document.getElementById('list').addEventListener('click', e => {
     if (e.target.closest('select')) return;
     const tr = e.target.closest('tr[data-id]'); if (tr) return select(Number(tr.dataset.id));
-    const ch = e.target.closest('tr[data-chew]'); if (ch) selectChewed(Number(ch.dataset.chew));
+    const ch = e.target.closest('tr[data-digest]'); if (ch) selectDigested(Number(ch.dataset.digest));
   });
 
   document.querySelectorAll('.bar3-views .bar3-item').forEach(b => b.addEventListener('click', () => {

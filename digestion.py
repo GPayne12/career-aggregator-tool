@@ -1,18 +1,18 @@
-"""What Survey keeps when a posting is chewed, and what the pile teaches.
+"""What Survey keeps when a posting is digested, and what the pile teaches.
 
-Chew = "the right field, not a target": the posting leaves Survey for good and is
+Digest = "the right field, not a target": the posting leaves Survey for good and is
 never pursued; its full text is kept. Phasing out an application in the Pipeline is
 the same act, later: the application leaves the Pipeline and joins the pile (source
-"pipeline"). Chewed postings only widen Survey's reach and enrich its results.
+"pipeline"). Digested postings only widen Survey's reach and enrich its results.
 Nothing here lowers a score or hides a posting.
 
 The pile is read three ways, with counted words and no model calls:
   widen_titles  role words in kept titles that the Profile doesn't search for yet
   language      phrases kept descriptions lean on, against every description read
-  Taste         what pursued postings share that chewed ones don't: a small, capped
+  Taste         what pursued postings share that digested ones don't: a small, capped
                 lift, off until there is enough data
 
-The loop (chew_store.py, api/chews.py): a suggestion George accepts changes what
+The loop (digest_store.py, api/digests.py): a suggestion George accepts changes what
 Survey lets in; those postings get verdicts; the verdicts become the next round's
 suggestions, and say whether the accepted word earned its place.
 """
@@ -26,7 +26,7 @@ from profile_terms import has_term, ADJACENT
 
 MIN_KEPT = 8          # kept descriptions before language() says anything
 MIN_TARGETS = 8       # pursued/applied postings before Taste lifts a score
-MIN_OTHERS = 15       # chewed + removed postings before Taste lifts a score
+MIN_OTHERS = 15       # digested + removed postings before Taste lifts a score
 MAX_ADJUST = 15       # Taste never moves a score further than this
 HALF_LIFE_DAYS = 60   # an example counts half as much after this long
 
@@ -54,13 +54,13 @@ def grams(text: Optional[str], n_max: int = 3) -> Set[str]:
     return out
 
 
-class Chewed:
-    """Which postings have been chewed: by id, by link, or the same title at the same company."""
-    def __init__(self, chews):
-        self.ids = {c.job_id for c in chews if c.job_id}
-        self.urls = {c.url for c in chews if c.url}
-        self.same = {(c.company_id, (c.title or "").strip().lower()) for c in chews}
-        self.roles = Counter(r for r in (role_key(c.title) for c in chews) if r)
+class Digested:
+    """Which postings have been digested: by id, by link, or the same title at the same company."""
+    def __init__(self, digests):
+        self.ids = {c.job_id for c in digests if c.job_id}
+        self.urls = {c.url for c in digests if c.url}
+        self.same = {(c.company_id, (c.title or "").strip().lower()) for c in digests}
+        self.roles = Counter(r for r in (role_key(c.title) for c in digests) if r)
 
     def has(self, job) -> bool:
         return (job.id in self.ids or job.url in self.urls
@@ -69,7 +69,7 @@ class Chewed:
 
 def widen_titles(kept: Iterable[Tuple[str, Optional[str]]], want_terms: List[str], window_titles: List[str],
                  all_titles: List[str], removed_titles: List[str], dismissed: Iterable[str] = ()) -> List[Dict]:
-    """kept: (title, track) of pursued, saved and chewed postings. Returns up to 8 role
+    """kept: (title, track) of pursued, saved and digested postings. Returns up to 8 role
     phrases the Profile doesn't cover, with how many titles each would reach."""
     dismissed = {d.lower() for d in dismissed}
     support: Counter = Counter()
@@ -198,7 +198,7 @@ class Taste:
 
     def adjust(self, title, description, location_type=None) -> Tuple[int, List[str]]:
         """A lift of 5 to MAX_ADJUST for a posting like the pursued ones, or nothing.
-        What it shares with chewed postings cancels the lift; it never lowers a score."""
+        What it shares with digested postings cancels the lift; it never lowers a score."""
         if not self.ready:
             return 0, []
         hits = sorted((self.w[x] for x in features(title, description, location_type) if x in self.w),

@@ -22,7 +22,7 @@
   <label class="bar3-find"><span class="sr">Find a title or company</span>
     <input id="sv-find" type="search" placeholder="Find a title or company" autocomplete="off"></label>
   <button type="button" class="bar3-item" id="sv-refine-toggle" aria-expanded="false" aria-controls="sv-refine">Refine<span class="bar3-dot" id="sv-refine-dot" hidden></span></button>
-  <button type="button" class="bar3-item" id="sv-chewed-toggle" aria-expanded="false" aria-controls="sv-chewp" title="The postings you chewed, and what they suggest">Chewed<span id="sv-chewed-n"></span></button>
+  <button type="button" class="bar3-item" id="sv-digested-toggle" aria-expanded="false" aria-controls="sv-digestp" title="The postings you digested, and what they suggest">Digested<span id="sv-digested-n"></span></button>
   <button type="button" class="bar3-item" id="sv-export" title="Download the postings shown, as a spreadsheet">Export</button>
 </nav>
 <section class="sv-refine" id="sv-refine" hidden aria-label="Refine">
@@ -70,10 +70,10 @@
   <div id="sv-list"></div>
 </div>
 <aside class="sv-over" id="sv-over" aria-label="Posting" hidden></aside>
-<aside class="sv-over sv-chewp" id="sv-chewp" aria-label="Chewed" hidden></aside>
+<aside class="sv-over sv-digestp" id="sv-digestp" aria-label="Digested" hidden></aside>
 
 <style>
-  .sv-page, .bar3, .sv-refine, .sv-over, .sv-chewp {
+  .sv-page, .bar3, .sv-refine, .sv-over, .sv-digestp {
     --ink:#1a1916; --ink2:#5c5a55; --ink3:#8a857c; --line:#d4cfc7; --hair:#e9e5dd; --paper:#fffefb; --bg:#faf9f7; --surface:#f0ede7;
     --ok:#2d6a4f; --warn:#b5642a; --miss:#b42318; --tang:#c47f00;
     --mono:'JetBrains Mono', ui-monospace, Menlo, monospace; --serif:'Source Serif 4', Georgia, serif; }
@@ -119,12 +119,12 @@
                   border:1px solid var(--line) !important; border-radius:999px !important; background:var(--paper) !important; }
   .sv-muted { font:12px var(--mono); color:var(--ink3); }
 
-  /* ── To verify: positions from Ingest, not yet found on the careers site ── */
+  /* ── To verify: positions from Chew, not yet found on the careers site ── */
   .sv-verify { margin:18px 0 4px; padding:14px 16px 6px; border:1px solid #e6d3b8; border-radius:12px; background:#fdf8f0; }
   .sv-verify[hidden] { display:none; }
   .sv-verify h2 { font:600 12px var(--mono) !important; color:var(--tang) !important; margin:0 0 2px; text-transform:none; letter-spacing:.02em; }
   .sv-verify > p { margin:0 0 8px; font-size:14px; color:var(--ink2); }
-  .sv-vrow { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 14px; align-items:center; padding:9px 0; border-top:1px solid #efe3d1; }
+  .sv-vrow { display:grid; grid-template-columns:minmax(0,1fr) auto 28px; gap:6px 10px; align-items:center; padding:9px 0; border-top:1px solid #efe3d1; }
   .sv-vrow b { font-weight:600; font-size:15px; color:var(--ink); }
   .sv-vrow .co { color:var(--ink2); font-size:15px; }
   .sv-vrow .meta { display:block; font:12px var(--mono); color:var(--ink3); margin-top:2px; }
@@ -134,6 +134,10 @@
   html body .sv-vgo { all:unset; cursor:pointer; padding:6px 12px; border-radius:999px; font:600 12px var(--mono) !important; background:var(--ok); color:#fff !important; white-space:nowrap; }
   html body .sv-vgo:hover { background:#235840; }
   html body .sv-vgo:disabled { opacity:.45; cursor:default; }
+  html body .sv-vx { all:unset; box-sizing:border-box; cursor:pointer; width:28px; height:28px; display:grid; place-items:center;
+                     border-radius:999px; font:16px/1 var(--mono) !important; color:var(--ink3) !important; }
+  html body .sv-vx:hover { background:#f3e4d6; color:var(--miss) !important; }
+  html body .sv-vx:focus-visible { outline:2px solid var(--ok); outline-offset:1px; }
   .sv-vrow .err { grid-column:1 / -1; margin:0; font:12px var(--mono); color:var(--miss); }
 
   /* ── Page ──────────────────────────────────────────────────────────── */
@@ -199,13 +203,13 @@
   html body .sv-go:hover { background:var(--surface); }
   .sv-done { font:600 12px var(--mono); color:#1f8a5a; white-space:nowrap; }
   .sv-acts { display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
-  /* Chew and Remove: two icons side by side, no words. Their names are in aria-label and the tooltip. */
+  /* Digest and Remove: two icons side by side, no words. Their names are in aria-label and the tooltip. */
   .sv-pair { display:flex; gap:2px; margin-left:-6px; }
   html body .sv-ico { all:unset; box-sizing:border-box; cursor:pointer; width:28px; height:28px; display:inline-flex; align-items:center; justify-content:center;
                       border-radius:6px; color:var(--ink3) !important; }
   html body .sv-ico svg { width:16px; height:16px; display:block; pointer-events:none; }
   html body .sv-ico:hover { background:var(--surface); color:var(--ink) !important; }
-  html body .sv-ico[data-chew]:hover, html body .sv-ico[data-chew-over]:hover { color:var(--ok) !important; }
+  html body .sv-ico[data-digest]:hover, html body .sv-ico[data-digest-over]:hover { color:var(--ok) !important; }
   html body .sv-ico[data-remove]:hover, html body .sv-ico[data-remove-over]:hover { color:var(--miss) !important; }
   html body .sv-ico:focus-visible, html body .sv-link:focus-visible { outline:2px solid var(--ok); outline-offset:1px; }
   html body .sv-over-acts .sv-ico { width:34px; height:34px; border:1px solid var(--line); border-radius:999px; }
@@ -214,15 +218,15 @@
   .sv-page p.sv-undo { margin-top:4px; color:var(--ink2); }
   .sv-undo[hidden] { display:none; }
 
-  /* Chewed: the list and what the pile suggests, in the same drawer as a posting's preview */
-  .sv-chewp h3 { font:600 15px/1.3 var(--serif) !important; margin:22px 0 4px; padding-top:14px; border-top:1px solid var(--line); color:var(--ink); }
-  .sv-chewp p.sv-cp-lede { margin:0 0 4px; font-size:15px; color:var(--ink2); }
-  .sv-chewp p.sv-cp-note { margin:0 0 8px; font-size:13px; color:var(--ink3); }
-  .sv-chewp ul { list-style:none; margin:0; padding:0; }
-  .sv-chewp li { padding:8px 0; border-bottom:1px solid var(--hair); }
-  .sv-chewp li b { font:600 15px var(--serif); color:var(--ink); }
-  .sv-chewp li a { font:600 15px var(--serif); color:var(--ink); text-decoration:none; }
-  .sv-chewp li a:hover { color:var(--ok); }
+  /* Digested: the list and what the pile suggests, in the same drawer as a posting's preview */
+  .sv-digestp h3 { font:600 15px/1.3 var(--serif) !important; margin:22px 0 4px; padding-top:14px; border-top:1px solid var(--line); color:var(--ink); }
+  .sv-digestp p.sv-cp-lede { margin:0 0 4px; font-size:15px; color:var(--ink2); }
+  .sv-digestp p.sv-cp-note { margin:0 0 8px; font-size:13px; color:var(--ink3); }
+  .sv-digestp ul { list-style:none; margin:0; padding:0; }
+  .sv-digestp li { padding:8px 0; border-bottom:1px solid var(--hair); }
+  .sv-digestp li b { font:600 15px var(--serif); color:var(--ink); }
+  .sv-digestp li a { font:600 15px var(--serif); color:var(--ink); text-decoration:none; }
+  .sv-digestp li a:hover { color:var(--ok); }
   .sv-cp-meta { display:block; font:12px var(--mono); color:var(--ink3); margin-top:2px; }
   .sv-cp-flag { display:block; font:12px var(--mono); color:var(--warn); margin-top:2px; }
   .sv-cp-acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; }
@@ -587,8 +591,8 @@
     if (pv) { pv.target = '_blank'; return; }
     const go = e.target.closest('[data-pursue]');
     if (go) return pursue(Number(go.dataset.pursue), go);
-    const ch = e.target.closest('[data-chew]');
-    if (ch) return chewJob(Number(ch.dataset.chew));
+    const ch = e.target.closest('[data-digest]');
+    if (ch) return digestJob(Number(ch.dataset.digest));
     const rm = e.target.closest('[data-remove]');
     if (rm) return removeJob(Number(rm.dataset.remove));
     const b = e.target.closest('.sv-save');
@@ -617,7 +621,7 @@
 
   // ── Where a posting stands in the pipeline ───────────────────────────
   // Once applied (or further), a posting is done here: no Pursue, no Save.
-  // (A phased-out application is chewed, so its posting is no longer on the list.)
+  // (A phased-out application is digested, so its posting is no longer on the list.)
   const DONE = { applied: 'Applied', interviewing: 'Interviewing', offer: 'Offer' };
   const shortDate = iso => iso ? new Date(iso.endsWith('Z') ? iso : iso + 'Z').toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
   function doneLabel(j) {
@@ -632,18 +636,18 @@
         ${pairHtml(j.job_id)}`;
   }
 
-  // ── Chew and Remove ──────────────────────────────────────────────────
+  // ── Digest and Remove ──────────────────────────────────────────────────
   // Two icons, side by side, one click each, no question asked.
-  //   Chew:   the right field, not a target. Off the list for good, kept as data,
-  //           never pursued. The pile widens what Survey looks for (the Chewed drawer).
+  //   Digest:   the right field, not a target. Off the list for good, kept as data,
+  //           never pursued. The pile widens what Survey looks for (the Digested drawer).
   //   Remove: wrong. Off the list for good. It teaches nothing.
   // Either can be undone for a few seconds.
-  const ICON_CHEW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 0 6 6H8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+  const ICON_DIGEST = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 0 6 6H8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
   const ICON_REMOVE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
-  const CHEW_TIP = 'Chew: keep it as data and take it off the list';
+  const DIGEST_TIP = 'Digest: keep it whole as data, off the list; its nutrients feed your profile and Survey';
   const REMOVE_TIP = 'Remove it from Survey for good';
   const pairHtml = (id, over = false) => `<span class="sv-pair">
-          <button type="button" class="sv-ico" data-chew${over ? '-over' : ''}="${id}" aria-label="${CHEW_TIP}" title="${CHEW_TIP}">${ICON_CHEW}</button>
+          <button type="button" class="sv-ico" data-digest${over ? '-over' : ''}="${id}" aria-label="${DIGEST_TIP}" title="${DIGEST_TIP}">${ICON_DIGEST}</button>
           <button type="button" class="sv-ico" data-remove${over ? '-over' : ''}="${id}" aria-label="${REMOVE_TIP}" title="${REMOVE_TIP}">${ICON_REMOVE}</button>
         </span>`;
 
@@ -664,13 +668,13 @@
     $('sv-undo-btn').addEventListener('click', async () => {
       clearTimeout(undoTimer); el.hidden = true;
       try { await undo(); } catch { /* the reload below shows where things stand */ }
-      loadJobs(true); loadChewCount();
+      loadJobs(true); loadDigestCount();
     });
     undoTimer = setTimeout(() => { el.hidden = true; }, 8000);
   }
   const send = (url, method, body) => fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 
-  async function chewJob(id) {
+  async function digestJob(id) {
     const j = jobs.find(x => x.job_id === id); if (!j) return;
     const shown = [...document.querySelectorAll('.sv-table tr[data-row]')].map(tr => Number(tr.dataset.row));
     // What Survey said about it at the time: it can't be worked out later.
@@ -678,13 +682,13 @@
                       of: shown.length, days_old: j.days_old, region: state.region, previewed: openId === id };
     let made;
     try {
-      const r = await send('/api/chews', 'POST', { job_id: id, context });
+      const r = await send('/api/digests', 'POST', { job_id: id, context });
       if (!r.ok) throw new Error(r.status);
       made = await r.json();
-    } catch (err) { $('sv-count').textContent = `Couldn't chew it: ${err.message}`; return; }
+    } catch (err) { $('sv-count').textContent = `Couldn't digest it: ${err.message}`; return; }
     dropRow(id);
-    chewN++; paintChewN();
-    offerUndo(`Chewed: ${j.title}.`, () => send(`/api/chews/${made.id}`, 'DELETE'));
+    digestN++; paintDigestN();
+    offerUndo(`Digested: ${j.title}.`, () => send(`/api/digests/${made.id}`, 'DELETE'));
   }
   async function removeJob(id) {
     const j = jobs.find(x => x.job_id === id); if (!j) return;
@@ -698,25 +702,25 @@
     offerUndo(`Removed: ${j.title}.`, () => send(`/api/jobs/removals/${made.id}`, 'DELETE'));
   }
 
-  // ── Chewed: the list, and what the pile suggests ─────────────────────
-  // Every chewed posting lives here. None is pursued further: together they widen
+  // ── Digested: the list, and what the pile suggests ─────────────────────
+  // Every digested posting lives here. None is pursued further: together they widen
   // what Survey looks for. A suggestion you add changes what Survey lets in; what
   // you then do with those postings shows here, under "Added", so a word that
   // brings in the wrong work can be taken back out.
-  let chewN = 0;
-  const paintChewN = () => { $('sv-chewed-n').textContent = chewN ? ` ${chewN}` : ''; };
-  async function loadChewCount() {
-    try { const l = await (await fetch('/api/chews')).json(); chewN = l.length; paintChewN(); return l; } catch { return []; }
+  let digestN = 0;
+  const paintDigestN = () => { $('sv-digested-n').textContent = digestN ? ` ${digestN}` : ''; };
+  async function loadDigestCount() {
+    try { const l = await (await fetch('/api/digests')).json(); digestN = l.length; paintDigestN(); return l; } catch { return []; }
   }
   const TRACK = { learning: 'Learning design', ai: 'AI enablement' };
   const round = g => g > 1 ? ` · round ${g}` : '';
-  function chewedHtml(list, d) {
+  function digestedHtml(list, d) {
     const head = `<button type="button" class="sv-over-close" data-close>Close ×</button>
-      <h2>Chewed</h2>
-      <p class="sv-cp-lede">Postings from the right field that aren't targets: chewed here, or phased out in the Pipeline. They stay off the list and aren't pursued further. What they share widens what Survey looks for.</p>`;
+      <h2>Digested</h2>
+      <p class="sv-cp-lede">Postings from the right field that aren't targets: digested here, or phased out in the Pipeline. Nothing is lost: each keeps its text and everything prepared for it. They stay off the list, and their nutrients feed your profile and what Survey looks for.</p>`;
     if (!d) return head + `<p class="sv-over-none">Couldn't read the pile.</p>`;
     const c = d.counts;
-    const counts = `<p class="sv-over-meta">${plural(c.chewed, 'chewed', 'chewed')} · ${plural(c.targets, 'target', 'targets')} in the Pipeline · ${c.removed} removed</p>`;
+    const counts = `<p class="sv-over-meta">${plural(c.digested, 'digested', 'digested')} · ${plural(c.targets, 'target', 'targets')} in the Pipeline · ${c.removed} removed</p>`;
     const titles = d.titles.length ? `<ul>${d.titles.map(t => `<li><b>${escH(t.term)}</b>
         <span class="sv-cp-meta">in ${plural(t.support, 'kept title', 'kept titles')} · ${plural(t.in_window, 'title', 'titles')} this week · ${t.all_time} all time${t.removed ? ` · ${t.removed} removed` : ''}${round(t.gen)}</span>
         <span class="sv-cp-acts"><button type="button" class="sv-link" data-accept="${escH(t.term)}" data-kind="title" data-track="${t.track}">Add to ${TRACK[t.track] || 'Learning design'}</button>
@@ -731,14 +735,14 @@
           <button type="button" class="sv-link" data-dismiss="${escH(t.term)}">Not this</button></span></li>`).join('')}</ul>`
       : `<p class="sv-cp-note">Nothing stands out yet across ${L.have} kept postings.</p>`;
     const added = d.accepted.length ? `<ul>${d.accepted.map(a => `<li><b>${escH(a.term)}</b>
-        <span class="sv-cp-meta">${a.kind === 'title' ? `searched in titles, ${TRACK[a.track] || ''}` : 'a skill, read in descriptions'}${round(a.gen)} · reached ${plural(a.reached, 'new posting', 'new postings')}${a.reached ? `: ${a.pursued} pursued or saved, ${a.chewed} chewed, ${a.removed} removed, ${a.waiting} waiting` : ''}</span>
+        <span class="sv-cp-meta">${a.kind === 'title' ? `searched in titles, ${TRACK[a.track] || ''}` : 'a skill, read in descriptions'}${round(a.gen)} · reached ${plural(a.reached, 'new posting', 'new postings')}${a.reached ? `: ${a.pursued} pursued or saved, ${a.digested} digested, ${a.removed} removed, ${a.waiting} waiting` : ''}</span>
         ${a.retire ? '<span class="sv-cp-flag">Removed more often than kept. It may not be earning its place.</span>' : ''}
         ${a.far ? '<span class="sv-cp-flag">Several rounds away from your own Profile. Check it still describes work you want.</span>' : ''}
         <span class="sv-cp-acts"><button type="button" class="sv-link" data-retire="${escH(a.term)}">Take it back out</button></span></li>`).join('')}</ul>`
       : `<p class="sv-cp-note">Nothing added yet. What you add shows here with the postings it has reached since, and what you did with them.</p>`;
     const T = d.taste;
     const taste = !T.ready
-      ? `<p class="sv-cp-note">Taste compares what you pursued with what you chewed, and lifts postings like the first. It needs ${T.need.targets} targets and ${T.need.others} chewed or removed. There are ${T.have.targets} and ${T.have.others}.</p>`
+      ? `<p class="sv-cp-note">Taste compares what you pursued with what you digested, and lifts postings like the first. It needs ${T.need.targets} targets and ${T.need.others} digested or removed. There are ${T.have.targets} and ${T.have.others}.</p>`
       : `<p class="sv-cp-note">${T.on ? 'On: postings like the ones you pursued are lifted by up to 15 points, and say so.' : 'Ready, and off. On, it lifts postings like the ones you pursued by up to 15 points. It never lowers one.'} Leaning on: ${T.lifts.map(l => escH(l.feature.replace(/^\w+:/, ''))).join(', ') || 'nothing yet'}.</p>
          <span class="sv-cp-acts"><button type="button" class="sv-link" data-taste="${T.on ? 'off' : 'on'}">${T.on ? 'Switch taste off' : 'Switch taste on'}</button></span>`;
     const S = d.sources;
@@ -746,47 +750,47 @@
       ${S.never_worth_reading.length ? `<p class="sv-cp-note">Read at length, with never a title worth reading: ${S.never_worth_reading.map(x => `${escH(x.company)} (${x.read} postings)`).join(', ')}. Pausing these in Landscape shortens a survey.</p>` : ''}`;
     const when = iso => iso ? new Date(iso.endsWith('Z') ? iso : iso + 'Z').toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
     const items = list.length ? `<ul>${list.map(x => `<li><a href="${escH(x.url)}" target="_blank" rel="noopener">${escH(x.title)}</a>
-        <span class="sv-cp-meta">${escH(x.company || '')} · ${x.source === 'pipeline' ? `phased out ${when(x.chewed_at)}${x.context.phased_out_from === 'applied' || (x.context.pipeline || {}).applied_date ? ', after applying' : ''}` : `chewed ${when(x.chewed_at)}`}${x.context.score != null ? ` · ${x.context.score}% then` : ''}${x.context.rank ? `, ${x.context.rank} of ${x.context.of}` : ''}${x.has_text ? '' : ' · title only'}</span></li>`).join('')}</ul>`
-      : `<p class="sv-cp-note">Nothing chewed yet. The half-circle beside a posting chews it.</p>`;
+        <span class="sv-cp-meta">${escH(x.company || '')} · ${x.source === 'pipeline' ? `phased out ${when(x.digested_at)}${x.context.phased_out_from === 'applied' || (x.context.pipeline || {}).applied_date ? ', after applying' : ''}` : `digested ${when(x.digested_at)}`}${x.context.score != null ? ` · ${x.context.score}% then` : ''}${x.context.rank ? `, ${x.context.rank} of ${x.context.of}` : ''}${x.has_text ? '' : ' · title only'}</span></li>`).join('')}</ul>`
+      : `<p class="sv-cp-note">Nothing digested yet. The half-circle beside a posting digests it.</p>`;
     return `${head}${counts}
       <h3>Role words to search for</h3>${titles}
       <h3>The field's language</h3>${language}
       <h3>Added, and what it reached</h3>${added}
       <h3>Taste</h3>${taste}
       ${sources.trim() ? `<h3>Companies</h3>${sources}` : ''}
-      <h3>Every chewed posting</h3>${items}`;
+      <h3>Every digested posting</h3>${items}`;
   }
-  async function openChewed() {
+  async function openDigested() {
     closePreview();
-    const p = $('sv-chewp');
-    p.hidden = false; $('sv-chewed-toggle').setAttribute('aria-expanded', 'true');
-    if (!p.innerHTML) p.innerHTML = `<button type="button" class="sv-over-close" data-close>Close ×</button><h2>Chewed</h2><p class="sv-over-none">Reading the pile…</p>`;
-    const [list, d] = await Promise.all([loadChewCount(), fetch('/api/chews/digest').then(r => r.json()).catch(() => null)]);
+    const p = $('sv-digestp');
+    p.hidden = false; $('sv-digested-toggle').setAttribute('aria-expanded', 'true');
+    if (!p.innerHTML) p.innerHTML = `<button type="button" class="sv-over-close" data-close>Close ×</button><h2>Digested</h2><p class="sv-over-none">Reading the pile…</p>`;
+    const [list, d] = await Promise.all([loadDigestCount(), fetch('/api/digests/digest').then(r => r.json()).catch(() => null)]);
     const top = p.scrollTop;
-    p.innerHTML = chewedHtml(list, d);
+    p.innerHTML = digestedHtml(list, d);
     p.scrollTop = top;
   }
-  function closeChewed() { $('sv-chewp').hidden = true; $('sv-chewed-toggle').setAttribute('aria-expanded', 'false'); }
-  $('sv-chewed-toggle').addEventListener('click', e => { e.stopPropagation(); $('sv-chewp').hidden ? openChewed() : closeChewed(); });
-  $('sv-chewp').addEventListener('click', async e => {
-    if (e.target.closest('[data-close]')) return closeChewed();
+  function closeDigested() { $('sv-digestp').hidden = true; $('sv-digested-toggle').setAttribute('aria-expanded', 'false'); }
+  $('sv-digested-toggle').addEventListener('click', e => { e.stopPropagation(); $('sv-digestp').hidden ? openDigested() : closeDigested(); });
+  $('sv-digestp').addEventListener('click', async e => {
+    if (e.target.closest('[data-close]')) return closeDigested();
     const b = e.target.closest('[data-accept], [data-dismiss], [data-retire], [data-taste]');
     if (!b) return;
     b.disabled = true;
     const d = b.dataset;
-    if (d.accept) await send('/api/chews/digest/accept', 'POST', { term: d.accept, kind: d.kind, track: d.track || null });
-    else if (d.dismiss) await send('/api/chews/digest/dismiss', 'POST', { term: d.dismiss });
-    else if (d.retire) await send('/api/chews/digest/retire', 'POST', { term: d.retire });
-    else if (d.taste) await send('/api/chews/taste', 'POST', { on: d.taste === 'on' });
-    await openChewed();
+    if (d.accept) await send('/api/digests/digest/accept', 'POST', { term: d.accept, kind: d.kind, track: d.track || null });
+    else if (d.dismiss) await send('/api/digests/digest/dismiss', 'POST', { term: d.dismiss });
+    else if (d.retire) await send('/api/digests/digest/retire', 'POST', { term: d.retire });
+    else if (d.taste) await send('/api/digests/taste', 'POST', { on: d.taste === 'on' });
+    await openDigested();
     // Anything but "Not this" changes what Survey lets in or how it ranks.
     if (!d.dismiss) { loadProfiles().then(() => { recallLens(); loadJobs(true); }); }
   });
   document.addEventListener('click', e => {
-    if ($('sv-chewp').hidden || e.target.closest('#sv-chewp, #sv-chewed-toggle')) return;
-    closeChewed();
+    if ($('sv-digestp').hidden || e.target.closest('#sv-digestp, #sv-digested-toggle')) return;
+    closeDigested();
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sv-chewp').hidden) closeChewed(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sv-digestp').hidden) closeDigested(); });
 
   // ── Preview and pursue ───────────────────────────────────────────────
   const IN_STUDIO = document.body.classList.contains('embedded');
@@ -798,7 +802,7 @@
     const j = jobs.find(x => x.job_id === id); if (!j) return;
     openId = id;
     document.querySelectorAll('.sv-table tr[data-row]').forEach(tr => tr.classList.toggle('is-open', Number(tr.dataset.row) === id));
-    closeChewed();
+    closeDigested();
     const over = $('sv-over');
     const age = !j.posted_date ? '' : j.days_old > 0 ? ` · posted ${j.days_old}d ago` : ' · posted today';
     over.hidden = false;
@@ -815,7 +819,7 @@
         ${pairHtml(id, true)}`}
         <a class="sv-over-btn" href="${escH(j.url)}" target="_blank" rel="noopener">Open the posting ↗</a>
       </div>
-      <p class="sv-over-keys">↑ ↓ the next posting · ${doneLabel(j) ? '' : 'P pursue · C chew · X remove · '}Esc close</p>
+      <p class="sv-over-keys">↑ ↓ the next posting · ${doneLabel(j) ? '' : 'P pursue · D digest · X remove · '}Esc close</p>
       <p class="sv-over-msg" id="sv-over-msg"></p>
       <div id="sv-over-body"><p class="sv-over-none">Loading the posting…</p></div>`;
     over.scrollTop = 0;
@@ -829,7 +833,7 @@
   }
   document.addEventListener('click', e => {
     if ($('sv-over').hidden) return;
-    if (e.target.closest('#sv-over, #sv-undo, [data-preview], [data-pursue], .sv-save, [data-chew], [data-remove], [data-chew-over], [data-remove-over]')) return;
+    if (e.target.closest('#sv-over, #sv-undo, [data-preview], [data-pursue], .sv-save, [data-digest], [data-remove], [data-digest-over], [data-remove-over]')) return;
     closePreview();
   });
   function closePreview() {
@@ -839,7 +843,7 @@
   $('sv-over').addEventListener('click', e => {
     if (e.target.closest('[data-close]')) return closePreview();
     const go = e.target.closest('[data-pursue]'); if (go) return pursue(Number(go.dataset.pursue), go);
-    const ch = e.target.closest('[data-chew-over]'); if (ch) return chewJob(Number(ch.dataset.chewOver));
+    const ch = e.target.closest('[data-digest-over]'); if (ch) return digestJob(Number(ch.dataset.digestOver));
     const rm = e.target.closest('[data-remove-over]'); if (rm) return removeJob(Number(rm.dataset.removeOver));
     const sv = e.target.closest('[data-save]');
     if (sv && !sv.disabled) {
@@ -861,7 +865,7 @@
     const open = openId != null && !doneLabel(jobs.find(x => x.job_id === openId) || {});
     if (!open || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key.toLowerCase() === 'p') { e.preventDefault(); pursue(openId); }
-    if (e.key.toLowerCase() === 'c') { e.preventDefault(); chewJob(openId); }
+    if (e.key.toLowerCase() === 'd') { e.preventDefault(); digestJob(openId); }
     if (e.key.toLowerCase() === 'x') { e.preventDefault(); removeJob(openId); }
   });
 
@@ -883,15 +887,15 @@
     }
   }
 
-  loadSummary(); loadTerms(); loadChewCount();
+  loadSummary(); loadTerms(); loadDigestCount();
   loadProfiles().then(() => { recallLens(); loadJobs(); });
 
   // ── To verify ─────────────────────────────────────────────────────────────
-  // Positions added from the studio's Ingest (a screenshot) wait here until you find
+  // Positions added from the studio's Chew (a screenshot) wait here until you find
   // them on the company's own careers site and paste the posting's address.
   let leads = [];
   async function loadLeads() {
-    try { leads = await (await fetch('/api/ingest/leads')).json(); } catch { return; }
+    try { leads = await (await fetch('/api/chew/leads')).json(); } catch { return; }
     renderLeads();
   }
   function careersHref(l) {
@@ -901,8 +905,8 @@
     const box = $('sv-verify');
     box.hidden = !leads.length;
     if (!leads.length) { box.innerHTML = ''; return; }
-    box.innerHTML = `<h2>To verify · ${leads.length}</h2>
-      <p>Seen elsewhere, not yet found on the company's own site. Find each one there and paste its address; it joins Survey.</p>
+    box.innerHTML = `<h2>Chewed · to verify · ${leads.length}</h2>
+      <p>Chewed in from elsewhere, not yet found on the company's own site. Find each one there and paste its address; it joins Survey.</p>
       ${leads.map(l => `<div class="sv-vrow" data-lead="${l.id}">
         <div><b>${escH(l.title)}</b> <span class="co">· ${escH(l.company)}</span>
           <span class="meta">${escH([l.location, l.salary, l.posted ? `seen ${l.posted}` : null].filter(Boolean).join(' · '))}</span></div>
@@ -912,6 +916,7 @@
           <button type="button" class="sv-vgo" data-verify>Verified</button>
           <button type="button" class="sv-link" data-dismiss title="It isn't on their site">Not listed</button>
         </div>
+        <button type="button" class="sv-vx" data-vremove title="Remove from the list (Undo follows)" aria-label="Remove ${escH(l.title)}">×</button>
         <p class="err" hidden></p>
       </div>`).join('')}`;
   }
@@ -922,14 +927,22 @@
       const btn = e.target.closest('[data-verify]'), url = row.querySelector('[data-url]').value.trim();
       if (!url) { err.textContent = "Paste the posting's address first."; err.hidden = false; return; }
       btn.disabled = true; btn.textContent = 'Adding…'; err.hidden = true;
-      const r = await fetch(`/api/ingest/leads/${id}/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+      const r = await fetch(`/api/chew/leads/${id}/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { err.textContent = d.detail || `Error ${r.status}`; err.hidden = false; btn.disabled = false; btn.textContent = 'Verified'; return; }
       await loadLeads(); loadJobs();
     }
     if (e.target.closest('[data-dismiss]')) {
-      const r = await fetch(`/api/ingest/leads/${id}/dismiss`, { method: 'POST' });
+      const r = await fetch(`/api/chew/leads/${id}/dismiss`, { method: 'POST' });
       if (r.ok) loadLeads();
+    }
+    // × : off the list at once; Undo brings it back.
+    if (e.target.closest('[data-vremove]')) {
+      const l = leads.find(x => String(x.id) === id); if (!l) return;
+      leads = leads.filter(x => x !== l); renderLeads();
+      const r = await fetch(`/api/chew/leads/${id}/remove`, { method: 'POST' }).catch(() => null);
+      if (!r || !r.ok) { loadLeads(); return; }
+      offerUndo(`Removed: ${l.title} · ${l.company}`, async () => { await fetch(`/api/chew/leads/${id}/reopen`, { method: 'POST' }); await loadLeads(); });
     }
   });
   $('sv-verify').addEventListener('keydown', e => { if (e.target.matches('[data-url]') && e.key === 'Enter') e.target.closest('[data-lead]').querySelector('[data-verify]').click(); });

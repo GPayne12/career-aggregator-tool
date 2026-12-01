@@ -1,9 +1,9 @@
-"""The chewed pile and its neighbours, read from the database for chew.py.
+"""The digested pile and its neighbours, read from the database for digestion.py.
 
 Three piles of postings George has given a verdict on:
   targets   in the Pipeline (pursued, applied and on: full weight; saved: half)
-  chewed    the right field, not a target: chewed in Survey, or phased out in the
-            Pipeline (phasing out is chewing; see phase_out)
+  digested    the right field, not a target: digested in Survey, or phased out in the
+            Pipeline (phasing out is digesting; see phase_out)
   removed   wrong
 and two lists he controls: the suggestions he accepted (with what each has reached
 since: the loop's check on itself) and the ones he dismissed.
@@ -14,15 +14,15 @@ from typing import Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
-import chew
+import digestion
 from feedback import Lessons
-from models import Chew, Job, KeywordProfile, PipelineJob, Removal, Setting
+from models import Digest, Job, KeywordProfile, PipelineJob, Removal, Setting
 from profile_terms import AI_WORD, CRAFT, LEARNING_WORK, WINDOW_DAYS, facet_terms, has_term
 
 # A saved job counts half until Render has work on it (once, the Preparing stage).
 TARGET_WEIGHT = {"applied": 1.0, "interviewing": 1.0, "offer": 1.0, "saved": 0.5}
 FIELD_FACET = "From the field"      # the skills facet that holds accepted field language
-ACCEPTED, DISMISSED, TASTE = "chew_accepted", "chew_dismissed", "chew_taste"
+ACCEPTED, DISMISSED, TASTE = "digest_accepted", "digest_dismissed", "digest_taste"
 MIN_TEXT = 400                      # a description shorter than this isn't read as one
 # A word accepted this many rounds away from George's own Profile is flagged as drift.
 FAR_GENERATION = 3
@@ -74,7 +74,7 @@ def _age(when: Optional[datetime], now: datetime) -> float:
 
 
 def load_sets(db: Session) -> Dict[str, List[dict]]:
-    """targets, chewed, removed: each a list of {title, text, location_type, track, weight}."""
+    """targets, digested, removed: each a list of {title, text, location_type, track, weight}."""
     now = datetime.utcnow()
     jobs = {}
 
@@ -88,27 +88,27 @@ def load_sets(db: Session) -> Dict[str, List[dict]]:
         j = job(pj.job_id)
         targets.append({"title": pj.title, "text": pj.posting_text or (j.description if j else None),
                         "location_type": j.location_type if j else None, "track": _track(pj.title),
-                        "weight": _target_weight(pj) * chew.age_weight(_age(pj.stage_changed_date or pj.saved_date, now))})
-    chewed = []
-    for c in db.query(Chew).all():
+                        "weight": _target_weight(pj) * digestion.age_weight(_age(pj.stage_changed_date or pj.saved_date, now))})
+    digested = []
+    for c in db.query(Digest).all():
         context = json.loads(c.context_json or "{}")
-        chewed.append({"title": c.title, "text": c.description, "location_type": c.location_type,
+        digested.append({"title": c.title, "text": c.description, "location_type": c.location_type,
                        "track": context.get("track") or _track(c.title),
-                       "weight": chew.age_weight(_age(c.created_at, now))})
+                       "weight": digestion.age_weight(_age(c.created_at, now))})
     removed = []
     for r in db.query(Removal).all():
         j = job(r.job_id)
         removed.append({"title": r.title, "text": j.description if j else None,
                         "location_type": j.location_type if j else None, "track": _track(r.title),
-                        "weight": chew.age_weight(_age(r.created_at, now))})
-    return {"targets": targets, "chewed": chewed, "removed": removed}
+                        "weight": digestion.age_weight(_age(r.created_at, now))})
+    return {"targets": targets, "digested": digested, "removed": removed}
 
 
-# ── Phasing out: the Pipeline's way of chewing ─────────────────────────────
-# A phased-out application is chewed: the right field, not a target (any more). It
+# ── Phasing out: the Pipeline's way of digesting ─────────────────────────────
+# A phased-out application is digested: the right field, not a target (any more). It
 # leaves the Pipeline, its posting stays off Survey for good, and its text joins the
-# pile. The whole entry (dates, notes, Render's work) is kept in the chew's context,
-# so undoing the chew puts the application back exactly as it was, under the same id.
+# pile. The whole entry (dates, notes, Render's work) is kept in the digest's context,
+# so undoing the digest puts the application back exactly as it was, under the same id.
 PIPELINE_SOURCE = "pipeline"
 LIVE_STATUSES = ("saved", "applied", "interviewing", "offer")
 _ROW = ("id", "job_id", "company_id", "title", "location", "salary_range", "url", "status", "posting_text",
@@ -117,11 +117,11 @@ _ROW = ("id", "job_id", "company_id", "title", "location", "salary_range", "url"
 _DATES = {"saved_date", "applied_date", "stage_changed_date", "created_at"}
 
 
-def phase_out(db: Session, pj: PipelineJob, when: Optional[datetime] = None) -> Chew:
-    """Chew a pipeline entry and take it out of the Pipeline. The caller commits."""
+def phase_out(db: Session, pj: PipelineJob, when: Optional[datetime] = None) -> Digest:
+    """Digest a pipeline entry and take it out of the Pipeline. The caller commits."""
     job = db.query(Job).filter(Job.id == pj.job_id).first() if pj.job_id else None
     snap = {k: (getattr(pj, k).isoformat() if k in _DATES and getattr(pj, k) else getattr(pj, k)) for k in _ROW}
-    c = Chew(job_id=pj.job_id, company_id=pj.company_id, title=pj.title, url=pj.url or (job.url if job else None),
+    c = Digest(job_id=pj.job_id, company_id=pj.company_id, title=pj.title, url=pj.url or (job.url if job else None),
              location=pj.location or (job.location if job else None),
              location_type=job.location_type if job else None, posted_date=job.posted_date if job else None,
              description=pj.posting_text or (job.description if job else None), source=PIPELINE_SOURCE,
@@ -133,15 +133,15 @@ def phase_out(db: Session, pj: PipelineJob, when: Optional[datetime] = None) -> 
     return c
 
 
-def restore(db: Session, c: Chew) -> Optional[PipelineJob]:
+def restore(db: Session, c: Digest) -> Optional[PipelineJob]:
     """Undo a phase-out: the application returns to the stage it left. The caller
-    deletes the chew and commits. None when the chew didn't come from the Pipeline."""
+    deletes the digest and commits. None when the digest didn't come from the Pipeline."""
     snap = json.loads(c.context_json or "{}").get("pipeline") if c.source == PIPELINE_SOURCE else None
     if not snap:
         return None
     fields = {k: (datetime.fromisoformat(v) if k in _DATES and v else v) for k, v in snap.items() if k in _ROW}
     if fields.get("status") not in LIVE_STATUSES:
-        # Phased out before phasing out chewed (an old Archived or Phased out entry).
+        # Phased out before phasing out digested (an old Archived or Phased out entry).
         fields["status"] = "applied" if fields.get("applied_date") else "saved"
     if fields.get("id") and db.query(PipelineJob).filter(PipelineJob.id == fields["id"]).first():
         fields.pop("id")          # the id was reused meanwhile: a new one, then
@@ -152,23 +152,23 @@ def restore(db: Session, c: Chew) -> Optional[PipelineJob]:
 
 
 def phased_out_count(db: Session) -> int:
-    return db.query(Chew).filter(Chew.source == PIPELINE_SOURCE).count()
+    return db.query(Digest).filter(Digest.source == PIPELINE_SOURCE).count()
 
 
-def build_taste(sets: Dict[str, List[dict]]) -> chew.Taste:
-    feats = lambda rows: [(chew.features(r["title"], r["text"], r["location_type"]), r["weight"]) for r in rows]
-    return chew.Taste(feats(sets["targets"]), feats(sets["chewed"] + sets["removed"]))
+def build_taste(sets: Dict[str, List[dict]]) -> digestion.Taste:
+    feats = lambda rows: [(digestion.features(r["title"], r["text"], r["location_type"]), r["weight"]) for r in rows]
+    return digestion.Taste(feats(sets["targets"]), feats(sets["digested"] + sets["removed"]))
 
 
 # Every description read, counted once and recounted only when more have been read.
 _BACKGROUND: dict = {"n": None, "df": None}
 
 
-def background(db: Session) -> Tuple[chew.Counter, int]:
+def background(db: Session) -> Tuple[digestion.Counter, int]:
     n = db.query(Job).filter(Job.description != None).count()
     if _BACKGROUND["n"] != n:
         texts = [d for (d,) in db.query(Job.description).filter(Job.description != None).all() if d and len(d) > MIN_TEXT]
-        _BACKGROUND.update(n=n, df=chew.doc_freq(texts), docs=len(texts))
+        _BACKGROUND.update(n=n, df=digestion.doc_freq(texts), docs=len(texts))
     return _BACKGROUND["df"], _BACKGROUND["docs"]
 
 
@@ -186,7 +186,7 @@ def yields(db: Session, accepted: List[dict]) -> List[dict]:
     if not accepted:
         return []
     lessons = Lessons(db.query(Removal).all())
-    chewed = chew.Chewed(db.query(Chew).all())
+    digested = digestion.Digested(db.query(Digest).all())
     in_pipeline = {pj.job_id for pj in db.query(PipelineJob).filter(PipelineJob.job_id != None).all()
                    if pj.status in TARGET_WEIGHT}
     first = min(a.get("after_id", 0) for a in accepted)
@@ -196,12 +196,12 @@ def yields(db: Session, accepted: List[dict]) -> List[dict]:
         hit = [j for j in new_jobs if j.id > a.get("after_id", 0)
                and has_term(j.title if a["kind"] == "title" else j.description, a["term"])]
         pursued = sum(1 for j in hit if j.id in in_pipeline)
-        chewed_n = sum(1 for j in hit if chewed.has(j))
+        digested_n = sum(1 for j in hit if digested.has(j))
         removed_n = sum(1 for j in hit if lessons.removed(j))
-        out.append({**a, "reached": len(hit), "pursued": pursued, "chewed": chewed_n, "removed": removed_n,
-                    "waiting": len(hit) - pursued - chewed_n - removed_n,
+        out.append({**a, "reached": len(hit), "pursued": pursued, "digested": digested_n, "removed": removed_n,
+                    "waiting": len(hit) - pursued - digested_n - removed_n,
                     # Removed more often than kept, on at least three: it hasn't earned its place.
-                    "retire": removed_n >= 3 and removed_n > pursued + chewed_n,
+                    "retire": removed_n >= 3 and removed_n > pursued + digested_n,
                     "far": a.get("gen", 1) >= FAR_GENERATION})
     return out
 
@@ -218,7 +218,7 @@ def sources(db: Session, want: List[str], exclude: List[str]) -> Dict[str, list]
         if worth_reading(title, want, exclude):
             worth[cid] = worth.get(cid, 0) + 1
     kept = {}
-    for cid, in db.query(Chew.company_id).all():
+    for cid, in db.query(Digest.company_id).all():
         kept[cid] = kept.get(cid, 0) + 1
     for cid, in db.query(PipelineJob.company_id).filter(PipelineJob.status.in_(list(TARGET_WEIGHT))).all():
         kept[cid] = kept.get(cid, 0) + 1
@@ -231,7 +231,7 @@ def sources(db: Session, want: List[str], exclude: List[str]) -> Dict[str, list]
 
 def digest(db: Session) -> dict:
     sets = load_sets(db)
-    kept = sets["targets"] + sets["chewed"]
+    kept = sets["targets"] + sets["digested"]
     want, can = facet_terms(db, "want"), facet_terms(db, "can")
     dismissed, accepted = get_list(db, DISMISSED), get_list(db, ACCEPTED)
     cutoff = datetime.utcnow() - timedelta(days=WINDOW_DAYS)
@@ -240,11 +240,11 @@ def digest(db: Session) -> dict:
         all_titles.append(title)
         if active and fetched and fetched >= cutoff:
             window_titles.append(title)
-    titles = chew.widen_titles([(k["title"], k["track"]) for k in kept], want, window_titles, all_titles,
+    titles = digestion.widen_titles([(k["title"], k["track"]) for k in kept], want, window_titles, all_titles,
                                [r["title"] for r in sets["removed"]], dismissed)
     df, n = background(db)
     known = want + can + field_terms(db) + CRAFT + LEARNING_WORK
-    language = chew.language([k["text"] for k in kept if k["text"] and len(k["text"]) > MIN_TEXT], df, n, known, dismissed)
+    language = digestion.language([k["text"] for k in kept if k["text"] and len(k["text"]) > MIN_TEXT], df, n, known, dismissed)
     for s in titles:
         s["gen"] = _generation(s["term"], "title", kept, accepted)
     for s in language["terms"]:
@@ -257,7 +257,7 @@ def digest(db: Session) -> dict:
         "titles": titles,
         "language": language,
         "taste": {"on": taste_on(db), "ready": taste.ready, "have": {"targets": taste.have[0], "others": taste.have[1]},
-                  "need": {"targets": chew.MIN_TARGETS, "others": chew.MIN_OTHERS},
+                  "need": {"targets": digestion.MIN_TARGETS, "others": digestion.MIN_OTHERS},
                   "lifts": [{"feature": f, "weight": w} for f, w in taste.strongest()] if taste.ready else []},
         "accepted": yields(db, accepted),
         "sources": sources(db, want, exclude),

@@ -3,9 +3,9 @@
 A removed posting never comes back: not the same posting, and not the same title
 from the same company posted again under a new link. Removing is one click and
 teaches nothing. (It once asked why, and lowered similar postings; George retired
-that on 2026-11-16. What Survey learns now comes from chewed postings: chew.py.)
+that on 2026-11-16. What Survey learns now comes from digested postings: digestion.py.)
 
-role_key, level, years_asked and work_words read a posting; chew.py uses them.
+role_key, level, years_asked and work_words read a posting; digestion.py uses them.
 """
 import re
 from collections import Counter

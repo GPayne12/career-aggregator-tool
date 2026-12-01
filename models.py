@@ -140,7 +140,7 @@ class Job(Base):
 
 class Removal(Base):
     """A posting removed from Survey: it never comes back. Removing asks no question
-    and teaches nothing; Survey learns from chewed postings instead (see chew.py)."""
+    and teaches nothing; Survey learns from digested postings instead (see digestion.py)."""
     __tablename__ = "removals"
 
     id = Column(Integer, primary_key=True)
@@ -153,11 +153,11 @@ class Removal(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
-class Chew(Base):
-    """A posting chewed in Survey: the right field, not a target. It leaves the list
+class Digest(Base):
+    """A posting digested in Survey: the right field, not a target. It leaves the list
     for good and is never pursued; its text and what Survey said about it are kept,
-    and the pile widens what Survey looks for (see chew.py)."""
-    __tablename__ = "chews"
+    and the pile widens what Survey looks for (see digestion.py)."""
+    __tablename__ = "digests"
 
     id = Column(Integer, primary_key=True)
     job_id = Column(Integer, nullable=True)
@@ -169,7 +169,7 @@ class Chew(Base):
     posted_date = Column(DateTime, nullable=True)
     description = Column(Text, nullable=True)          # the full text, copied
     source = Column(String(20), default="survey")
-    # What Survey said when it was chewed: score, track, via, matched, rank, of,
+    # What Survey said when it was digested: score, track, via, matched, rank, of,
     # days_old, region, previewed.
     context_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -238,7 +238,7 @@ class PipelineJob(Base):
 
 
 class Lead(Base):
-    """A position seen somewhere else (a screenshot dropped into the studio's Ingest)
+    """A position seen somewhere else (a screenshot dropped into the studio's Chew)
     and not yet found on the company's own careers site. Survey lists open leads under
     "To verify"; verifying with the posting's address makes it a Job."""
     __tablename__ = "leads"
@@ -251,7 +251,7 @@ class Lead(Base):
     posted_text = Column(String(100), nullable=True)   # as seen: "6 hours ago"
     posted_date = Column(DateTime, nullable=True)       # roughly, from that
     source = Column(String(30), default="screenshot")
-    state = Column(String(20), default="open")          # open, verified, not_listed
+    state = Column(String(20), default="open")          # open, verified, not_listed, removed
     job_id = Column(Integer, nullable=True)             # the Job it became
     created_at = Column(DateTime, default=datetime.utcnow)
     resolved_at = Column(DateTime, nullable=True)

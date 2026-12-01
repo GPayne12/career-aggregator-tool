@@ -1,4 +1,4 @@
-"""Chew: take a posting off Survey and keep it as data. See chew.py for what it means."""
+"""Digest: take a posting off Survey and keep it as data. See digestion.py for what it means."""
 import json
 from datetime import datetime
 from typing import Optional
@@ -8,16 +8,16 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from chew import Chewed
-from chew_store import ACCEPTED, DISMISSED, FIELD_FACET, TASTE, digest, field_facet, get_list, load_sets, put_list, restore, _generation
+from digestion import Digested
+from digest_store import ACCEPTED, DISMISSED, FIELD_FACET, TASTE, digest, field_facet, get_list, load_sets, put_list, restore, _generation
 from database import SessionLocal, get_db
-from models import Chew, Company, Job, KeywordProfile, Setting
+from models import Digest, Company, Job, KeywordProfile, Setting
 from posting import quick_text
 
-router = APIRouter(prefix="/api/chews", tags=["chews"])
+router = APIRouter(prefix="/api/digests", tags=["digests"])
 
 
-class ChewBody(BaseModel):
+class DigestBody(BaseModel):
     job_id: int
     context: dict = {}
 
@@ -28,11 +28,11 @@ class TermBody(BaseModel):
     track: Optional[str] = None    # for a role word: learning or ai
 
 
-def _read_text(chew_id: int) -> None:
-    """A chewed posting with only a title: read its text once (one plain request, no browser)."""
+def _read_text(digest_id: int) -> None:
+    """A digested posting with only a title: read its text once (one plain request, no browser)."""
     db = SessionLocal()
     try:
-        c = db.query(Chew).filter(Chew.id == chew_id).first()
+        c = db.query(Digest).filter(Digest.id == digest_id).first()
         if not c or c.description:
             return
         text = quick_text(c.url)
@@ -47,32 +47,32 @@ def _read_text(chew_id: int) -> None:
 
 
 @router.post("", status_code=201)
-def chew_job(body: ChewBody, background: BackgroundTasks, db: Session = Depends(get_db)):
+def digest_job(body: DigestBody, background: BackgroundTasks, db: Session = Depends(get_db)):
     job = db.query(Job).filter(Job.id == body.job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
-    if Chewed(db.query(Chew).all()).has(job):
-        raise HTTPException(status_code=409, detail="Already chewed")
-    c = Chew(job_id=job.id, company_id=job.company_id, title=job.title, url=job.url, location=job.location,
+    if Digested(db.query(Digest).all()).has(job):
+        raise HTTPException(status_code=409, detail="Already digested")
+    c = Digest(job_id=job.id, company_id=job.company_id, title=job.title, url=job.url, location=job.location,
              location_type=job.location_type, posted_date=job.posted_date, description=job.description,
              source="survey", context_json=json.dumps(body.context or {}))
     db.add(c)
     db.commit()
     if not (job.description or "").strip():
         background.add_task(_read_text, c.id)
-    return {"id": c.id, "chewed": job.id}
+    return {"id": c.id, "digested": job.id}
 
 
 @router.get("")
-def list_chews(db: Session = Depends(get_db)):
-    """Every chewed posting, newest first."""
+def list_digests(db: Session = Depends(get_db)):
+    """Every digested posting, newest first."""
     names = {c.id: c.name for c in db.query(Company).all()}
     return [{"id": c.id, "job_id": c.job_id, "title": c.title, "company": names.get(c.company_id),
              "url": c.url, "location": c.location, "has_text": bool((c.description or "").strip()),
              "source": c.source or "survey",
-             "chewed_at": c.created_at.isoformat() if c.created_at else None,
+             "digested_at": c.created_at.isoformat() if c.created_at else None,
              "context": json.loads(c.context_json or "{}")}
-            for c in db.query(Chew).order_by(Chew.created_at.desc(), Chew.id.desc()).all()]
+            for c in db.query(Digest).order_by(Digest.created_at.desc(), Digest.id.desc()).all()]
 
 
 @router.get("/digest")
@@ -109,7 +109,7 @@ def accept(body: TermBody, db: Session = Depends(get_db)):
     sets = load_sets(db)
     accepted.append({"term": term, "kind": body.kind, "track": track, "facet_id": facet.id,
                      "at": datetime.utcnow().isoformat(), "after_id": db.query(func.max(Job.id)).scalar() or 0,
-                     "gen": _generation(term, body.kind, sets["targets"] + sets["chewed"], accepted)})
+                     "gen": _generation(term, body.kind, sets["targets"] + sets["digested"], accepted)})
     put_list(db, ACCEPTED, accepted)
     db.commit()
     return {"accepted": term, "facet": facet.name}
@@ -159,13 +159,13 @@ def set_taste(body: TasteBody, db: Session = Depends(get_db)):
     return {"on": body.on}
 
 
-@router.delete("/{chew_id}", status_code=204)
-def undo_chew(chew_id: int, db: Session = Depends(get_db)):
-    """Undo a chew: the posting returns to Survey. A phased-out application returns
+@router.delete("/{digest_id}", status_code=204)
+def undo_digest(digest_id: int, db: Session = Depends(get_db)):
+    """Undo a digest: the posting returns to Survey. A phased-out application returns
     to the Pipeline, at the stage it left, with everything it had."""
-    c = db.query(Chew).filter(Chew.id == chew_id).first()
+    c = db.query(Digest).filter(Digest.id == digest_id).first()
     if not c:
-        raise HTTPException(status_code=404, detail="Chew not found")
+        raise HTTPException(status_code=404, detail="Digest not found")
     restore(db, c)
     db.delete(c)
     db.commit()
