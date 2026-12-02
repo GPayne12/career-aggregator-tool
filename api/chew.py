@@ -9,12 +9,15 @@
   POST /api/chew/leads/{id}/dismiss                         not listed there
   POST /api/chew/leads/{id}/remove                          off the list, not wanted (× in Survey)
   POST /api/chew/leads/{id}/reopen                          undo either
+  POST /api/chew/orgs      {orgs: [{name, domain}]}         people seen in mail: their Landscape
+                                                            company and its open applications
 
 A lead is a position seen somewhere else (a LinkedIn screenshot) and not yet found on
 the company's own careers site. It isn't a Job: the scraper closes and prunes Jobs by
 what each board lists, and a lead has no posting address yet. Verifying makes it one.
 """
 import re
+from urllib.parse import urlparse
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -267,3 +270,67 @@ def dismiss(lead_id: int, db: Session = Depends(get_db)):
     lead.state, lead.resolved_at = "not_listed", datetime.utcnow()
     db.commit()
     return {"ok": True}
+
+
+# ── People seen in mail (Connections, through the studio's Chew) ──────────────
+# Personal mail says nothing about where someone works.
+FREE_MAIL = {"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com",
+             "yahoo.com", "ymail.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me",
+             "protonmail.com", "gmx.com", "comcast.net", "hey.com", "fastmail.com"}
+# A careers site on an applicant-tracking host isn't the company's own domain.
+ATS_HOSTS = ("myworkdayjobs.com", "myworkdaysite.com", "greenhouse.io", "lever.co", "ashbyhq.com",
+             "icims.com", "smartrecruiters.com", "jobvite.com", "workable.com", "bamboohr.com",
+             "recruitee.com", "taleo.net", "successfactors.com", "oraclecloud.com", "rippling.com",
+             "paylocity.com", "ultipro.com", "dayforcehcm.com", "applytojob.com", "breezy.hr")
+
+
+def _domain(host: str) -> str:
+    """mail.acme.co.uk → acme.co.uk; careers.acme.com → acme.com (good enough for matching)."""
+    host = (host or "").lower().strip().strip(".").split(":")[0]
+    if host.startswith("www."):
+        host = host[4:]
+    parts = host.split(".")
+    if len(parts) >= 3 and len(parts[-1]) == 2 and parts[-2] in ("co", "com", "org", "net", "ac", "gov"):
+        return ".".join(parts[-3:])
+    return ".".join(parts[-2:])
+
+
+def _host(url: Optional[str]) -> str:
+    if not url:
+        return ""
+    return urlparse(url if "://" in url else "https://" + url).hostname or ""
+
+
+class Org(BaseModel):
+    name: str = ""
+    domain: str = ""
+
+
+class Orgs(BaseModel):
+    orgs: List[Org]
+
+
+@router.post("/orgs")
+def orgs(body: Orgs, db: Session = Depends(get_db)):
+    """Where each person seen in mail works, among Landscape's companies: by their email
+    domain first (against each company's website and its own careers domain), then by
+    the organization name. With the company's applications still in the Pipeline."""
+    by_domain = {}
+    for c in db.query(Company).all():
+        for u in (c.website, c.career_url):
+            h = _host(u)
+            if h and not any(h == a or h.endswith("." + a) for a in ATS_HOSTS):
+                by_domain.setdefault(_domain(h), c)
+    out = []
+    for o in body.orgs:
+        d = _domain(o.domain) if o.domain else ""
+        c = by_domain.get(d) if d and d not in FREE_MAIL else None
+        if not c and o.name:
+            c = _company(db, o.name)
+        apps = [] if not c else [
+            {"id": p.id, "title": p.title, "status": p.status}
+            for p in db.query(PipelineJob).filter(PipelineJob.company_id == c.id).all()
+            if p.status != "rejected"
+        ]
+        out.append({"company": _company_out(c) if c else None, "applications": apps})
+    return {"orgs": out}
