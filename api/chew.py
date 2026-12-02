@@ -5,7 +5,7 @@
   POST /api/chew/company   {name, website}                  add it to Landscape (name + website only)
   POST /api/chew/position  {title, company, website, ...}   add it to Survey as a lead to verify
   GET  /api/chew/leads                                      Survey's "To verify" list
-  POST /api/chew/leads/{id}/verify   {url}                  found on the careers site: a real posting
+  POST /api/chew/leads/{id}/verify   {url}                  found on the careers site: a Saved application
   POST /api/chew/leads/{id}/dismiss                         not listed there
   POST /api/chew/leads/{id}/remove                          off the list, not wanted (× in Survey)
   POST /api/chew/leads/{id}/reopen                          undo either
@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 from database import SessionLocal, get_db
 from discover import company_key
 from models import Company, Job, Lead, PipelineJob
+from api.pipeline import saved_from_job
 from posting import fetch_posting_text
 from api.discovery import cached, run_many
 
@@ -200,16 +201,18 @@ class VerifyIn(BaseModel):
     url: str
 
 
-def _describe(job_id: int, url: str):
+def _describe(job_id: int, pipeline_job_id: int, url: str):
+    """Read the posting once, for both the posting and its application."""
     text, state = fetch_posting_text(url)
-    if not text:
-        return
     db = SessionLocal()
     try:
         j = db.query(Job).filter(Job.id == job_id).first()
-        if j and not j.description:
+        if j and text and not j.description:
             j.description = text
-            db.commit()
+        pj = db.query(PipelineJob).filter(PipelineJob.id == pipeline_job_id).first()
+        if pj and pj.posting_state == "fetching":
+            pj.posting_text, pj.posting_state = text, state
+        db.commit()
     finally:
         db.close()
 
@@ -234,10 +237,16 @@ def verify(lead_id: int, body: VerifyIn, background: BackgroundTasks, db: Sessio
         db.add(job)
     db.flush()
     lead.state, lead.job_id, lead.resolved_at = "verified", job.id, now
+    # It survived: straight to Saved in Applications, unless it's already in the Pipeline.
+    pj = db.query(PipelineJob).filter((PipelineJob.job_id == job.id) | (PipelineJob.url == url)).first()
+    already = pj is not None
+    if not pj:
+        pj = saved_from_job(job)
+        db.add(pj)
     db.commit()
-    if not job.description:
-        background.add_task(_describe, job.id, url)
-    return {"job_id": job.id}
+    if not job.description or pj.posting_state == "fetching":
+        background.add_task(_describe, job.id, pj.id, url)
+    return {"job_id": job.id, "pipeline_id": pj.id, "status": pj.status, "already": already}
 
 
 @router.post("/leads/{lead_id}/remove")

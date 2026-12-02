@@ -660,6 +660,13 @@
     if (wasOpen) next != null ? openPreview(next) : closePreview();
   }
   let undoTimer = null;
+  // The same line as Undo, with nothing to undo.
+  function notice(label) {
+    const el = $('sv-undo');
+    clearTimeout(undoTimer);
+    el.hidden = false; el.textContent = label;
+    undoTimer = setTimeout(() => { el.hidden = true; }, 8000);
+  }
   function offerUndo(label, undo) {
     const el = $('sv-undo');
     clearTimeout(undoTimer);
@@ -906,7 +913,7 @@
     box.hidden = !leads.length;
     if (!leads.length) { box.innerHTML = ''; return; }
     box.innerHTML = `<h2>Chewed · to verify · ${leads.length}</h2>
-      <p>Chewed in from elsewhere, not yet found on the company's own site. Find each one there and paste its address; it joins Survey.</p>
+      <p>Chewed in from elsewhere, not yet found on the company's own site. Find each one there and paste its address; it goes straight to Saved in Applications.</p>
       ${leads.map(l => `<div class="sv-vrow" data-lead="${l.id}">
         <div><b>${escH(l.title)}</b> <span class="co">· ${escH(l.company)}</span>
           <span class="meta">${escH([l.location, l.salary, l.posted ? `seen ${l.posted}` : null].filter(Boolean).join(' · '))}</span></div>
@@ -930,6 +937,8 @@
       const r = await fetch(`/api/chew/leads/${id}/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { err.textContent = d.detail || `Error ${r.status}`; err.hidden = false; btn.disabled = false; btn.textContent = 'Verified'; return; }
+      const l = leads.find(x => String(x.id) === id);
+      if (l) notice(d.already ? `Already in Applications (${d.status}): ${l.title} · ${l.company}` : `Saved to Applications: ${l.title} · ${l.company}`);
       await loadLeads(); loadJobs();
     }
     if (e.target.closest('[data-dismiss]')) {

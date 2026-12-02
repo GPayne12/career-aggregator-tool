@@ -326,6 +326,23 @@ def pursue_job(request: PipelineSaveRequest, background: BackgroundTasks, db: Se
     return {"id": pj.id, "status": pj.status}
 
 
+def saved_from_job(job: Job) -> PipelineJob:
+    """A Saved application for this posting (not yet added to the session)."""
+    # The scrape already has the full text for Greenhouse and Lever postings.
+    full = bool(job.description and len(job.description) >= 400)
+    return PipelineJob(
+        job_id=job.id,
+        company_id=job.company_id,
+        title=job.title,
+        location=job.location,
+        salary_range=job.salary_range,
+        url=job.url,
+        status="saved",
+        posting_text=job.description if full else None,
+        posting_state="ready" if full else "fetching",
+    )
+
+
 @router.post("/save", status_code=201)
 def save_job(request: PipelineSaveRequest, background: BackgroundTasks, db: Session = Depends(get_db)):
     """Save a job to the pipeline"""
@@ -341,19 +358,7 @@ def save_job(request: PipelineSaveRequest, background: BackgroundTasks, db: Sess
     if existing:
         raise HTTPException(status_code=409, detail="Job already saved to pipeline")
 
-    # Create pipeline job
-    pipeline_job = PipelineJob(
-        job_id=job.id,
-        company_id=job.company_id,
-        title=job.title,
-        location=job.location,
-        salary_range=job.salary_range,
-        url=job.url,
-        status="saved",
-        # The scrape already has the full text for Greenhouse and Lever postings.
-        posting_text=job.description if job.description and len(job.description) >= 400 else None,
-        posting_state="ready" if job.description and len(job.description) >= 400 else "fetching",
-    )
+    pipeline_job = saved_from_job(job)
     db.add(pipeline_job)
     db.commit()
     db.refresh(pipeline_job)
