@@ -67,6 +67,7 @@ class CompanyResponse(BaseModel):
     url_source: Optional[str] = None
     verified_at: Optional[str] = None
     check: Optional[Dict[str, Any]] = None
+    read: Optional[Dict[str, Any]] = None    # what the last survey got from this page
     suggested: Optional[Dict[str, Any]] = None
     notes: Optional[str] = None
     is_active: bool
@@ -96,11 +97,15 @@ def _to_response(c: Company, score_p_override: Optional[int] = None,
         check = json.loads(c.check_json) if c.check_json else None
     except ValueError:
         check = None
+    try:
+        read = json.loads(c.read_json) if c.read_json else None
+    except ValueError:
+        read = None
     return CompanyResponse(
         id=c.id, name=c.name, career_url=c.career_url or "",
         website=c.website, url_status=c.url_status, url_source=c.url_source,
         verified_at=c.verified_at.isoformat() if c.verified_at else None,
-        check=check, suggested=_suggestion(c, found),
+        check=check, read=read, suggested=_suggestion(c, found),
         notes=c.notes, is_active=c.is_active, is_skipped=bool(c.is_skipped),
         score_a=c.score_a, score_m=c.score_m,
         score_p=score_p_override if score_p_override is not None else c.score_p,
@@ -398,6 +403,8 @@ def check_company(company_id: int, body: CheckBody, db: Session = Depends(get_db
     # Kept with the company only when it checked the page the company has.
     if url.rstrip("/") == (c.career_url or "").rstrip("/"):
         c.check_json = json.dumps(result)
+        if jobs:
+            c.read_json = None      # it reads now: no longer silent
         db.commit()
     return result
 
@@ -499,6 +506,7 @@ def update_company(company_id: int, company: CompanyUpdate, db: Session = Depend
             db_company.url_source = "manual"
             db_company.verified_at = None
             db_company.check_json = None
+            db_company.read_json = None
     if company.website is not None:
         db_company.website = company.website.strip() or None
     if company.notes is not None:

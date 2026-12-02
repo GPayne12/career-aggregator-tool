@@ -263,6 +263,12 @@ def iter_scrape(claimed: bool = False) -> Generator[dict, None, None]:
                             closed_total += 1
                 db.commit()
                 STATE["described"] = STATE.get("described", 0) + read_descriptions(db, company.id, want_terms, exclude_terms)
+                company.read_json = json.dumps({"at": datetime.utcnow().isoformat(timespec="seconds"), "found": len(scraped_jobs)})
+                db.commit()
+                if not scraped_jobs:
+                    # No error, and nothing: closed for now, didn't load, or a page Survey can't read.
+                    before = db.query(Job.id).filter(Job.company_id == company.id).first() is not None
+                    STATE["silent"] = STATE.get("silent", []) + [{"id": company.id, "name": company.name, "before": before}]
                 total_added += added
                 STATE["found"] += len(scraped_jobs); STATE["added"] += added
                 logger.info(f"Scraped {company.name}: {len(scraped_jobs)} found, {added} new")
@@ -293,7 +299,7 @@ def iter_scrape(claimed: bool = False) -> Generator[dict, None, None]:
             # Stopped by request: keep what was read; the clean-up waits for a full survey.
             db.commit()
             yield {"type": "stopped", "index": STATE["index"], "total": total,
-                   "total_added": total_added, "errors": errors}
+                   "total_added": total_added, "errors": errors, "silent": STATE.get("silent", [])}
             return
 
         seven_days_ago = datetime.utcnow() - timedelta(days=7)
@@ -311,7 +317,8 @@ def iter_scrape(claimed: bool = False) -> Generator[dict, None, None]:
         db.commit()
 
         yield {"type": "done", "total_added": total_added, "closed": closed_total, "held": held,
-               "pruned": len(pruned_jobs), "timed_out": timed_out_count, "errors": errors}
+               "pruned": len(pruned_jobs), "timed_out": timed_out_count, "errors": errors,
+               "silent": STATE.get("silent", [])}
 
     except Exception as e:
         logger.error(f"Fatal error in iter_scrape: {e}")

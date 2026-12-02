@@ -218,10 +218,13 @@
     unknown:    { label: 'not looked up',  order: 5, hint: 'Not looked up yet. Use Look up on its row.' },
   };
   const statusOf = c => (c.url_status && STATUS[c.url_status]) ? c.url_status : 'unknown';
+  // Verified, and the last survey got nothing from it.
+  const isSilent = c => !c.is_skipped && statusOf(c) === 'verified' && c.read?.found === 0;
   const FILTERS = [
     // No "Nothing found" category: a company without a career page waits in To review.
     ['review', 'To review', c => !c.is_skipped && statusOf(c) !== 'verified'],
     ['verified', 'Verified', c => !c.is_skipped && statusOf(c) === 'verified'],
+    ['silent', 'Silent', isSilent],
     ['skipped', 'Skipped', c => c.is_skipped],
     ['all', 'All', () => true],
   ];
@@ -347,7 +350,7 @@
     const chk = c.check;
     const last = chk ? ` · ${chk.error ? 'check failed' : `${chk.found} open`} when checked` : '';
     return `<span class="co-url" title="${escH(c.career_url)}"><span class="co-txt">${escH(shortUrl(c.career_url))}</span><a class="co-ext" href="${escH(c.career_url)}" target="_blank" rel="noopener" title="Open the career page">↗</a></span>
-      <span class="co-meta">${PLATFORM[p] || p}${last}</span>`;
+      <span class="co-meta">${PLATFORM[p] || p}${last}</span>${isSilent(c) ? `<span class="co-meta co-warn" title="The last survey found no postings on this page. It may list them in a way Survey can't read.">read nothing · ${new Date(c.read.at + 'Z').toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>` : ''}`;
   }
 
   function suggestionHtml(c) {

@@ -29,6 +29,7 @@ class Company(Base):
     url_source = Column(String(30), nullable=True)   # discovery, manual, legacy
     verified_at = Column(DateTime, nullable=True)
     check_json = Column(Text, nullable=True)         # the last Check: what a scrape would find
+    read_json = Column(Text, nullable=True)          # the last survey's read of this page: {"at", "found"}
 
     def to_dict(self):
         return {
