@@ -132,10 +132,12 @@
   .sort-ind { color:#bdb7ac; margin-left:2px; }
   th.col-score, td.col-score { text-align:center; padding-left:2px !important; padding-right:2px !important; }
   .co-name { font-weight:600; }
-  .co-url, .co-site { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  /* Only the text shortens; the ↗ always keeps its place, however long the URL. */
+  .co-url, .co-site { display:flex; align-items:baseline; min-width:0; white-space:nowrap; }
+  .co-txt { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
   .co-meta { display:block; font:12px var(--mono); color:var(--ink3); margin-top:3px; }
-  .co-ext { margin-left:4px; }
-  .co-fav { width:14px; height:14px; vertical-align:-2px; margin-right:6px; border-radius:2px; }
+  .co-ext { flex:none; margin-left:4px; }
+  .co-fav { flex:none; align-self:center; width:14px; height:14px; vertical-align:-2px; margin-right:6px; border-radius:2px; }
   .co-empty { color:var(--ink3); font-style:italic; font-size:13px; }
   .co-warn { color:var(--warn); }
   .co-suggest { margin-top:6px; font-size:13px; color:var(--ink2); line-height:1.5; }
@@ -336,7 +338,7 @@
 
   function websiteCell(c) {
     if (!c.website) return `<span class="co-empty">add website</span>`;
-    return `<span class="co-site"><img class="co-fav" src="https://${escH(host(c.website))}/favicon.ico" alt="" onerror="this.remove()">${escH(host(c.website))}<a class="co-ext" href="${escH(c.website)}" target="_blank" rel="noopener" title="Open the website">↗</a></span>`;
+    return `<span class="co-site"><img class="co-fav" src="https://${escH(host(c.website))}/favicon.ico" alt="" onerror="this.remove()"><span class="co-txt">${escH(host(c.website))}</span><a class="co-ext" href="${escH(c.website)}" target="_blank" rel="noopener" title="Open the website">↗</a></span>`;
   }
 
   function careerCell(c) {
@@ -344,7 +346,7 @@
     const p = platformOf(c.career_url);
     const chk = c.check;
     const last = chk ? ` · ${chk.error ? 'check failed' : `${chk.found} open`} when checked` : '';
-    return `<span class="co-url" title="${escH(c.career_url)}">${escH(shortUrl(c.career_url))}<a class="co-ext" href="${escH(c.career_url)}" target="_blank" rel="noopener" title="Open the career page">↗</a></span>
+    return `<span class="co-url" title="${escH(c.career_url)}"><span class="co-txt">${escH(shortUrl(c.career_url))}</span><a class="co-ext" href="${escH(c.career_url)}" target="_blank" rel="noopener" title="Open the career page">↗</a></span>
       <span class="co-meta">${PLATFORM[p] || p}${last}</span>`;
   }
 
