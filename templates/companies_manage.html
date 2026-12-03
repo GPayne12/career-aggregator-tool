@@ -238,7 +238,7 @@
   const shortUrl = u => { try { const x = new URL(u); return (x.hostname.replace(/^www\./, '') + x.pathname).replace(/\/$/, ''); } catch { return u || ''; } };
   const platformOf = u => {
     if (!u) return null;
-    if (/myworkdayjobs\.com/.test(u)) return 'workday';
+    if (/myworkday(jobs|site)\.com/.test(u)) return 'workday';
     if (/greenhouse\.io/.test(u)) return 'greenhouse';
     if (/lever\.co/.test(u)) return 'lever';
     if (/ashbyhq\.com/.test(u)) return 'ashby';

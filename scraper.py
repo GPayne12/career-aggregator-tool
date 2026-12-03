@@ -9,6 +9,8 @@ from urllib.parse import urljoin, urlparse
 import logging
 from typing import List, Dict, Optional
 
+from discover import boards_on_page, workday_parts
+
 logger = logging.getLogger(__name__)
 
 
@@ -91,6 +93,9 @@ HEADERS = {
     )
 }
 
+# How long a careers page that showed nothing at first gets to fill in its postings.
+SETTLE_SECONDS = 6
+
 # CSS selectors for generic sites — ordered most-specific to least
 GENERIC_SELECTORS = [
     '.opening',
@@ -164,7 +169,7 @@ class JobScraper:
         return out.strip()
 
     def detect_platform(self, url: str) -> str:
-        if any(x in url for x in ['myworkdayjobs.com', 'workday.com/wday']):
+        if any(x in url for x in ['myworkdayjobs.com', 'myworkdaysite.com', 'workday.com/wday']):
             return 'workday'
         if any(x in url for x in ['greenhouse.io', 'boards.greenhouse.io', 'job-boards.greenhouse.io']):
             return 'greenhouse'
@@ -196,14 +201,10 @@ class JobScraper:
     def _scrape_workday(self, url: str) -> List[Dict]:
         """Use Workday's internal search API (no Playwright needed)."""
         parsed = urlparse(url)
-        tenant = parsed.hostname.split('.')[0]
+        tenant, board, prefix = workday_parts(url)
 
         # Board name is the first path segment; discover it via redirect if absent
-        # A language segment ("/en-US/External_Careers") isn't the board's name.
-        path_parts = [p for p in parsed.path.strip('/').split('/') if p and not re.fullmatch(r'[a-z]{2}(-[A-Za-z]{2})?', p)]
-        if path_parts:
-            board = path_parts[0]
-        else:
+        if not board:
             try:
                 resp = requests.get(url, headers=HEADERS, timeout=15, allow_redirects=True)
                 final_parts = [p for p in urlparse(resp.url).path.strip('/').split('/') if p]
@@ -211,6 +212,7 @@ class JobScraper:
             except Exception as e:
                 logger.warning(f"Workday redirect discovery failed for {url}: {e}")
                 board = 'External'
+            prefix = f"/{board}"
 
         base = f"https://{parsed.hostname}"
         api_url = f"{base}/wday/cxs/{tenant}/{board}/jobs"
@@ -253,7 +255,7 @@ class JobScraper:
                     ext_path = p.get('externalPath', '')
                     # The posting page lives under the board: /{board}/job/…
                     # Without the board the link doesn't open (tested 2026-11-10).
-                    job_url = f"{base}/{board}{ext_path}" if ext_path else ''
+                    job_url = f"{base}{prefix}{ext_path}" if ext_path else ''
                     if title and job_url and job_url not in seen_urls:
                         seen_urls.add(job_url)
                         new_on_page += 1
@@ -491,14 +493,23 @@ class JobScraper:
 
     # ── Generic (Playwright) ──────────────────────────────────────────────────
 
-    def _fetch_page_playwright(self, url: str) -> Optional[str]:
+    def _fetch_page_playwright(self, url: str, settle: bool = False) -> Optional[str]:
+        """The page's HTML as it arrives; with settle, after up to SETTLE_SECONDS more
+        (less once a job board shows up), with what it requested kept in _requested."""
         page = None
+        self._requested: List[str] = []
         try:
             time.sleep(self.rate_limit_seconds)
             browser = self._get_browser()
             page = browser.new_page()
             page.set_extra_http_headers({'User-Agent': HEADERS['User-Agent']})
+            if settle:
+                page.on('request', lambda r: self._requested.append(r.url))
             page.goto(url, wait_until='domcontentloaded', timeout=self.page_timeout_ms)
+            for _ in range(SETTLE_SECONDS if settle else 0):
+                page.wait_for_timeout(1000)
+                if boards_on_page(page.content() + '\n' + '\n'.join(self._requested)):
+                    break
             return page.content()
         except PlaywrightTimeoutError:
             logger.warning(f"Page load timeout for {url}")
@@ -586,77 +597,39 @@ class JobScraper:
 
         return jobs
 
-    def _detect_ats_url(self, html: str, base_url: str) -> Optional[str]:
-        """Scan rendered HTML for embedded ATS links and return the best one."""
-        soup = BeautifulSoup(html, 'html.parser')
-        ats_patterns = [
-            # Greenhouse
-            (r'https?://(?:boards|job-boards)\.greenhouse\.io/[^\s"\'<>]+', 'greenhouse'),
-            # Lever
-            (r'https?://jobs\.lever\.co/[^\s"\'<>]+', 'lever'),
-            # Ashby
-            (r'https?://jobs\.ashbyhq\.com/[^\s"\'<>]+', 'ashby'),
-            # Workday
-            (r'https?://[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com/[^\s"\'<>]+', 'workday'),
-        ]
-        for pattern, platform in ats_patterns:
-            # Search href attributes first, then raw text
-            for tag in soup.find_all(href=re.compile(pattern, re.I)):
-                href = tag['href']
-                m = re.search(pattern, href, re.I)
-                if m:
-                    # Strip to the board root (no job-specific paths)
-                    ats_url = self._trim_to_board(m.group(0), platform)
-                    logger.info(f"Detected {platform} ATS at {ats_url} (from {base_url})")
-                    return ats_url
-            # Also check raw page text (for JS-injected links)
-            m = re.search(pattern, html, re.I)
-            if m:
-                ats_url = self._trim_to_board(m.group(0), platform)
-                logger.info(f"Detected {platform} ATS at {ats_url} (from {base_url})")
-                return ats_url
-        return None
-
-    def _trim_to_board(self, url: str, platform: str) -> str:
-        """Trim an ATS job URL down to the board root so we scrape all jobs."""
-        parsed = urlparse(url)
-        if platform == 'greenhouse':
-            # boards.greenhouse.io/{slug}/jobs/123 → boards.greenhouse.io/{slug}
-            parts = [p for p in parsed.path.strip('/').split('/') if p]
-            slug = parts[0] if parts else ''
-            return f"https://{parsed.hostname}/{slug}"
-        if platform == 'lever':
-            # jobs.lever.co/{company}/abc123 → jobs.lever.co/{company}
-            parts = [p for p in parsed.path.strip('/').split('/') if p]
-            company = parts[0] if parts else ''
-            return f"https://jobs.lever.co/{company}"
-        if platform == 'ashby':
-            # jobs.ashbyhq.com/{company}/xyz → jobs.ashbyhq.com/{company}
-            parts = [p for p in parsed.path.strip('/').split('/') if p]
-            company = parts[0] if parts else ''
-            return f"https://jobs.ashbyhq.com/{company}"
-        if platform == 'workday':
-            # Keep tenant + first path segment (the board name)
-            parts = [p for p in parsed.path.strip('/').split('/') if p]
-            board = parts[0] if parts else ''
-            return f"https://{parsed.hostname}/{board}" if board else f"https://{parsed.hostname}"
-        return url
+    def _read_boards(self, text: str, base_url: str) -> List[Dict]:
+        """The postings of the job board a careers page hands off to: the boards named in
+        its HTML (or in what it loads), most-mentioned first, until one answers."""
+        boards = boards_on_page(text)
+        slug = lambda u: urlparse(u).path.strip('/').split('/')[-1]  # noqa: E731
+        boards.sort(key=lambda b: -text.count(slug(b[1])))
+        for platform, board in boards[:3]:
+            jobs = self.scrape_career_page(board)
+            if jobs:
+                logger.info(f"Read the {platform} board {board} (from {base_url})")
+                return jobs
+        return []
 
     def _scrape_generic(self, url: str) -> List[Dict]:
         html = self._fetch_page_playwright(url)
         if not html:
             return []
-
-        jobs = self._parse_generic_html(html, url)
+        jobs = self._parse_generic_html(html, url) or self._read_boards(html, url)
         if jobs:
             return jobs
 
-        # CSS selectors found nothing — scan the rendered page for ATS links
-        ats_url = self._detect_ats_url(html, url)
-        if ats_url:
-            return self.scrape_career_page(ats_url)
-
-        return []
+        # Nothing in the page as it arrived: many fill in their postings afterwards. Look
+        # again once it has loaded, at what it shows and at what it asked for.
+        html = self._fetch_page_playwright(url, settle=True)
+        if not html:
+            return []
+        jobs = self._read_boards(html + "\n" + "\n".join(self._requested), url)
+        if jobs:
+            return jobs
+        jobs = self._parse_generic_html(html, url)
+        if jobs:
+            self.truncated = True   # often only the first page of a longer list: what's missing isn't closed
+        return jobs
 
     # ── Dispatch ─────────────────────────────────────────────────────────────
 

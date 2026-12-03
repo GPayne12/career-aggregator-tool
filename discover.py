@@ -112,9 +112,9 @@ def find_website(name: str) -> Tuple[Optional[str], Optional[str], bool]:
 # ── Job boards ───────────────────────────────────────────────────────────────
 
 ATS_LINKS = [
-    (r"https?://(?:boards|job-boards)\.greenhouse\.io/(?:embed/job_board\?for=)?([A-Za-z0-9_-]+)", "greenhouse",
+    (r"https?://(?:boards|job-boards)\.greenhouse\.io/(?:embed/job_board(?:/js)?\?for=)?([A-Za-z0-9_-]+)", "greenhouse",
      lambda m: f"https://boards.greenhouse.io/{m.group(1)}"),
-    (r"https?://boards-api\.greenhouse\.io/v1/boards/([A-Za-z0-9_-]+)", "greenhouse",
+    (r"https?://(?:boards-)?api\.greenhouse\.io/v1/boards/([A-Za-z0-9_-]+)", "greenhouse",
      lambda m: f"https://boards.greenhouse.io/{m.group(1)}"),
     (r"https?://jobs\.lever\.co/([A-Za-z0-9_-]+)", "lever",
      lambda m: f"https://jobs.lever.co/{m.group(1)}"),
@@ -122,10 +122,29 @@ ATS_LINKS = [
      lambda m: f"https://jobs.ashbyhq.com/{m.group(1)}"),
     (r"https?://([a-z0-9-]+\.wd\d+\.myworkdayjobs\.com)/(?:[a-z]{2}-[A-Z]{2}/)?([A-Za-z0-9_-]+)", "workday",
      lambda m: f"https://{m.group(1)}/{m.group(2)}"),
+    # Workday's other address: the tenant is in the path, not the hostname.
+    (r"https?://([a-z0-9-]+\.myworkdaysite\.com)/(?:[a-z]{2}-[A-Z]{2}/)?recruiting/([A-Za-z0-9_-]+/[A-Za-z0-9_-]+)", "workday",
+     lambda m: f"https://{m.group(1)}/recruiting/{m.group(2)}"),
     (r"https?://(?:careers|jobs)\.smartrecruiters\.com/([A-Za-z0-9_-]+)", "smartrecruiters",
      lambda m: f"https://careers.smartrecruiters.com/{m.group(1)}"),
+    # A posting's link on www, and the widget companies put on their own page.
+    (r"https?://www\.smartrecruiters\.com/(?:job-api/public/search/widgets/([A-Za-z0-9_-]+)/postings|([A-Za-z0-9_-]+)/\d{6,})", "smartrecruiters",
+     lambda m: f"https://careers.smartrecruiters.com/{m.group(1) or m.group(2)}"),
 ]
+
+
+def workday_parts(url: str) -> Tuple[str, str, str]:
+    """(tenant, board, the path a posting's link starts with) for either Workday address:
+    acme.wd1.myworkdayjobs.com/Board or wd1.myworkdaysite.com/recruiting/acme/Board.
+    A language segment ("/en-US/") isn't the board's name. board is "" when the URL has none."""
+    p = urlparse(url)
+    parts = [x for x in p.path.strip("/").split("/") if x and not re.fullmatch(r"[a-z]{2}(-[A-Za-z]{2})?", x)]
+    if (p.hostname or "").endswith("myworkdaysite.com") and len(parts) >= 3 and parts[0] == "recruiting":
+        return parts[1], parts[2], f"/recruiting/{parts[1]}/{parts[2]}"
+    board = parts[0] if parts else ""
+    return (p.hostname or "").split(".")[0], board, f"/{board}"
 _NOT_A_BOARD = {"embed", "api", "v1", "jobs", "job", "search", "login", "careers", "en-us", "wday"}
+_NOT_A_WORKDAY_BOARD = {"wday", "login", "api", "en-us"}
 
 
 def board_jobs(platform: str, url: str) -> Tuple[Optional[int], Optional[str]]:
@@ -148,7 +167,7 @@ def board_jobs(platform: str, url: str) -> Tuple[Optional[int], Optional[str]]:
             r = requests.get(f"https://api.ashbyhq.com/posting-api/job-board/{slug}", headers=UA, timeout=TIMEOUT)
             return (len(r.json().get("jobs", [])) if r.ok else None), None
         if platform == "workday":
-            tenant = (p.hostname or "").split(".")[0]
+            tenant, slug, _ = workday_parts(url)
             r = requests.post(f"https://{p.hostname}/wday/cxs/{tenant}/{slug}/jobs",
                               json={"limit": 1, "offset": 0, "searchText": "", "appliedFacets": {}},
                               headers={**UA, "Content-Type": "application/json"}, timeout=TIMEOUT)
@@ -179,7 +198,7 @@ def board_titles(platform: str, url: str, cap: int = 400) -> Optional[List[str]]
             r = requests.get(f"https://api.ashbyhq.com/posting-api/job-board/{slug}", headers=UA, timeout=TIMEOUT)
             return [j.get("title", "") for j in r.json().get("jobs", [])][:cap] if r.ok else None
         if platform == "workday":
-            tenant = (p.hostname or "").split(".")[0]
+            tenant, slug, _ = workday_parts(url)
             out: List[str] = []
             for offset in range(0, 100, 20):
                 r = requests.post(f"https://{p.hostname}/wday/cxs/{tenant}/{slug}/jobs",
@@ -205,8 +224,9 @@ def boards_on_page(html: str) -> List[Tuple[str, str]]:
     for pattern, platform, to_root in ATS_LINKS:
         for m in re.finditer(pattern, html, re.I):
             root = to_root(m)
-            slug = urlparse(root).path.strip("/").split("/")[0].lower()
-            if slug in _NOT_A_BOARD or root in seen:
+            slug = urlparse(root).path.strip("/").split("/")[-1].lower()
+            # Workday boards are often named plainly ("careers", "jobs"); elsewhere those are page parts.
+            if slug in (_NOT_A_WORKDAY_BOARD if platform == "workday" else _NOT_A_BOARD) or root in seen:
                 continue
             seen.add(root)
             out.append((platform, root))
