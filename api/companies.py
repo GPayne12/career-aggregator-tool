@@ -388,7 +388,7 @@ def check_company(company_id: int, body: CheckBody, db: Session = Depends(get_db
         if linked:
             platform, board_url = linked[0]
     total = len(jobs)
-    if board_url and platform in ("workday", "greenhouse", "lever", "ashby", "smartrecruiters"):
+    if board_url and platform in ("workday", "greenhouse", "lever", "ashby", "smartrecruiters", "oracle", "hireology"):
         n, _ = board_jobs(platform, board_url)
         if n is not None:
             total = max(total, n)

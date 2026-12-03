@@ -18,7 +18,8 @@ from typing import Optional, Tuple
 import requests
 from bs4 import BeautifulSoup
 
-from scraper import HEADERS
+from discover import oracle_parts
+from scraper import HEADERS, JobScraper
 
 logger = logging.getLogger(__name__)
 MIN_CHARS = 400
@@ -50,11 +51,33 @@ def _from_html(html: str) -> Optional[str]:
     return text if len(text) >= MIN_CHARS else None
 
 
+def _oracle_text(url: str) -> Optional[str]:
+    """An Oracle Recruiting posting: its page is empty until scripts run, so ask where they ask."""
+    m = re.search(r"oraclecloud\.com/.*/sites/[^/]+/job/(\d+)", url)
+    if not m:
+        return None
+    host, site, _ = oracle_parts(url)
+    try:
+        r = requests.get(f"https://{host}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails"
+                         f"?expand=all&onlyData=true&finder=ById;Id=%22{m.group(1)}%22,siteNumber={site}",
+                         headers=HEADERS, timeout=15)
+        item = (r.json().get("items") or [{}])[0] if r.ok else {}
+    except (requests.RequestException, ValueError) as e:
+        logger.info("Oracle posting read failed for %s: %s", url, e)
+        return None
+    parts = [item.get(k) for k in ("ExternalDescriptionStr", "ExternalResponsibilitiesStr", "ExternalQualificationsStr")]
+    text = _clean(JobScraper._strip_html("<br><br>".join(x for x in parts if x)))
+    return text if len(text) >= MIN_CHARS // 2 else None
+
+
 def quick_text(url: str, timeout: int = 15) -> Optional[str]:
     """One plain request, no browser: what the survey uses to read a description.
     (A browser inside the server can stall; the survey never starts one here.)"""
     if not url:
         return None
+    text = _oracle_text(url)
+    if text:
+        return text
     try:
         resp = requests.get(url, headers=HEADERS, timeout=timeout, allow_redirects=True)
         return _from_html(resp.text) if resp.ok else None
@@ -67,6 +90,9 @@ def fetch_posting_text(url: str) -> Tuple[Optional[str], str]:
     """Returns (text, state): state is 'ready' or 'failed'."""
     if not url:
         return None, "failed"
+    text = _oracle_text(url)
+    if text:
+        return text, "ready"
     try:
         resp = requests.get(url, headers=HEADERS, timeout=15, allow_redirects=True)
         if resp.ok:

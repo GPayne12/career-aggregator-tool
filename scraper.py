@@ -5,11 +5,11 @@ import requests
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 from bs4 import BeautifulSoup
 from datetime import datetime, timedelta
-from urllib.parse import urljoin, urlparse
+from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
 import logging
-from typing import List, Dict, Optional
+from typing import Callable, List, Dict, Optional, Tuple
 
-from discover import boards_on_page, workday_parts
+from discover import boards_on_page, hireology_jobs, oracle_page, oracle_parts, workday_parts
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +96,9 @@ HEADERS = {
 # How long a careers page that showed nothing at first gets to fill in its postings.
 SETTLE_SECONDS = 6
 
+# iCIMS career sites (Jibe) ask automated readers to leave this long between requests (robots.txt).
+JIBE_SECONDS = 5
+
 # CSS selectors for generic sites — ordered most-specific to least
 GENERIC_SELECTORS = [
     '.opening',
@@ -179,6 +182,10 @@ class JobScraper:
             return 'ashby'
         if 'smartrecruiters.com' in url:
             return 'smartrecruiters'
+        if 'oraclecloud.com' in url and '/sites/' in url:
+            return 'oracle'
+        if 'careers.hireology.com' in url:
+            return 'hireology'
         return 'generic'
 
     def infer_location_type(self, location: Optional[str]) -> Optional[str]:
@@ -491,6 +498,152 @@ class JobScraper:
         logger.info(f"SmartRecruiters: {len(jobs)} jobs from {url}")
         return jobs
 
+    # ── Boards read a page at a time, newest first ────────────────────────────
+
+    def _read_pages(self, name: str, url: str, fetch: Callable[[int, int], Tuple[List[Dict], int, int]],
+                    wait: Optional[float] = None) -> List[Dict]:
+        """fetch(page, postings so far) gives (postings, how many the page held, the board's total).
+        Stops at the end, at max_pages, or past the survey's window. Anything short of the
+        whole board sets truncated, so what wasn't read isn't closed."""
+        jobs: List[Dict] = []
+        seen: set = set()
+        rows, page = 0, 0
+        while True:
+            if self.max_pages and page >= self.max_pages:
+                self.truncated = True
+                break
+            try:
+                time.sleep(self.rate_limit_seconds if wait is None else wait)
+                batch, held, total = fetch(page, rows)
+            except Exception as e:
+                logger.warning(f"{name}: page {page + 1} failed for {url}: {e}")
+                self.truncated = True
+                break
+            page += 1
+            rows += held
+            new = [j for j in batch if j['title'] and j['url'] and j['url'] not in seen]
+            seen.update(j['url'] for j in new)
+            jobs += new
+            if rows >= total:
+                break
+            if not new:
+                self.truncated = True   # the board says there are more, but gave none
+                break
+            if self.window_days:
+                cutoff = datetime.utcnow() - timedelta(days=self.window_days)
+                dates = [self.process_posted_date(j.get('posted_date')) for j in batch]
+                if all(d is not None and d < cutoff for d in dates):
+                    self.truncated = True
+                    break
+        logger.info(f"{name}: {len(jobs)} jobs from {url}")
+        return jobs
+
+    def _scrape_oracle(self, url: str) -> List[Dict]:
+        """Oracle Recruiting's own search, the one its pages use."""
+        host, site, _ = oracle_parts(url)
+
+        def fetch(page, rows):
+            found, total = oracle_page(url, 100, rows)
+            out = []
+            for j in found:
+                places = [j.get('PrimaryLocation')] + [x.get('Name') for x in j.get('secondaryLocations') or []]
+                location = '; '.join(dict.fromkeys(x for x in places if x))
+                kind = j.get('WorkplaceType')
+                if kind and kind.lower() in ('remote', 'hybrid'):
+                    location = f"{location} ({kind})" if location else kind
+                out.append({'title': (j.get('Title') or '').strip(), 'location': location[:250] or None, 'salary': None,
+                            'url': f"https://{host}/hcmUI/CandidateExperience/en/sites/{site}/job/{j['Id']}" if j.get('Id') else '',
+                            'posted_date': j.get('PostedDate')})
+            return out, len(found), total
+        return self._read_pages('Oracle', url, fetch)
+
+    def _scrape_hireology(self, url: str) -> List[Dict]:
+        def fetch(page, rows):
+            found, total = hireology_jobs(url)
+            out = []
+            for j in found:
+                places = [', '.join(x for x in (l.get('city'), l.get('state')) if x)
+                          for l in j.get('locations') or [] if isinstance(l, dict)]
+                places += [k for k, on in (('Remote', j.get('remote')), ('Hybrid', j.get('hybrid'))) if on]
+                out.append({'title': (j.get('name') or '').strip(), 'location': '; '.join(x for x in places if x) or None,
+                            'salary': None, 'url': j.get('career_site_url') or '', 'posted_date': j.get('created_at'),
+                            'description': self._strip_html(j.get('job_description') or '')})
+            return out, len(found), total
+        return self._read_pages('Hireology', url, fetch)
+
+    def _read_site_software(self, html: str, url: str) -> List[Dict]:
+        """Career sites on the company's own address, known by what the page is built with."""
+        if 'app.jibecdn.com' in html:
+            return self._scrape_jibe(url)
+        if 'rmkcdn.successfactors.com' in html:
+            return self._scrape_successfactors(url)
+        return []
+
+    def _scrape_jibe(self, url: str) -> List[Dict]:
+        """iCIMS career sites: the page's own postings list, descriptions included."""
+        p = urlparse(url)
+        base = f"https://{p.hostname}"
+        path = p.path.rstrip('/') if p.path.rstrip('/').endswith('/jobs') else '/jobs'
+        picked = {k: v for k, v in parse_qsl(p.query) if k in ('keywords', 'location', 'woe', 'stretch', 'stretchUnit',
+                                                               'categories', 'country', 'state', 'city', 'tags2')}
+
+        def fetch(page, rows):
+            r = requests.get(f"{base}/api/jobs", headers=HEADERS, timeout=30,
+                             params={**picked, 'page': page + 1, 'limit': 100, 'sortBy': 'posted_date',
+                                     'descending': 'true', 'internal': 'false'})
+            r.raise_for_status()
+            d = r.json()
+            out = []
+            for j in [x.get('data') or {} for x in d.get('jobs') or []]:
+                location = j.get('full_location') or j.get('location_name')
+                kind = next((k for k in ('Remote', 'Hybrid') for n in range(1, 9)
+                             for t in (j.get(f'tags{n}') or []) if str(t).strip().lower() == k.lower()), None)
+                if kind and kind.lower() not in (location or '').lower():
+                    location = f"{location} ({kind})" if location else kind
+                text = '<br><br>'.join(x for x in (j.get('description'), j.get('responsibilities'), j.get('qualifications')) if x)
+                out.append({'title': (j.get('title') or '').strip(), 'location': (location or '')[:250] or None, 'salary': None,
+                            'url': f"{base}{path}/{j['slug']}" if j.get('slug') else '',
+                            'posted_date': (j.get('posted_date') or '')[:19], 'description': self._strip_html(text)})
+            return out, len(out), d.get('totalCount') or 0
+        return self._read_pages('iCIMS', url, fetch, wait=max(JIBE_SECONDS, self.rate_limit_seconds))
+
+    def _scrape_successfactors(self, url: str) -> List[Dict]:
+        """SuccessFactors career sites: the search page's table, newest first, 25 a page.
+        Some (EY) leave out the date; their postings count from the day they're first read."""
+        p = urlparse(url)
+        base = f"https://{p.hostname}"
+        brand = re.match(r'(/.*)?/search(?:/|$)', p.path)
+        path = f"{(brand.group(1) or '') if brand else ''}/search/"
+        picked = {k: v for k, v in parse_qsl(p.query) if k in ('q', 'locationsearch') or k.startswith('optionsFacetsDD_')}
+
+        def fetch(page, rows):
+            r = requests.get(f"{base}{path}?" + urlencode({'q': '', **picked, 'sortColumn': 'referencedate',
+                                                           'sortDirection': 'desc', 'startrow': rows}),
+                             headers=HEADERS, timeout=30)
+            r.raise_for_status()
+            soup = BeautifulSoup(r.text, 'html.parser')
+            label = soup.select_one('.paginationLabel')
+            n = re.search(r'of\s+([\d.,]+)', label.get_text(' ', strip=True)) if label else None
+            found = soup.select('tr.data-row')
+            out = []
+            for row in found:
+                link, place, day = row.select_one('a.jobTitle-link'), row.select_one('.jobLocation'), row.select_one('.jobDate')
+                if not link or not link.get('href'):
+                    continue
+                if place and place.select_one('.jobLocation'):
+                    place = place.select_one('.jobLocation')
+                posted = None
+                try:
+                    posted = datetime.strptime(' '.join(day.get_text().split()), '%b %d, %Y').isoformat() if day else None
+                except ValueError:
+                    pass
+                out.append({'title': link.get_text(' ', strip=True), 'salary': None,
+                            'location': ' '.join(place.get_text(' ').split()) or None if place else None,
+                            'url': urljoin(base, link['href']), 'posted_date': posted})
+            total = int(re.sub(r'\D', '', n.group(1))) if n else len(found) + rows
+            return out, len(found), total
+        return self._read_pages('SuccessFactors', url, fetch)
+
     # ── Generic (Playwright) ──────────────────────────────────────────────────
 
     def _fetch_page_playwright(self, url: str, settle: bool = False) -> Optional[str]:
@@ -604,6 +757,9 @@ class JobScraper:
         slug = lambda u: urlparse(u).path.strip('/').split('/')[-1]  # noqa: E731
         boards.sort(key=lambda b: -text.count(slug(b[1])))
         for platform, board in boards[:3]:
+            loc = oracle_parts(base_url)[2] if platform == 'oracle' else ''
+            if loc:
+                board += f"/jobs?locationId={loc}"   # the place picked on the company's own page
             jobs = self.scrape_career_page(board)
             if jobs:
                 logger.info(f"Read the {platform} board {board} (from {base_url})")
@@ -614,7 +770,7 @@ class JobScraper:
         html = self._fetch_page_playwright(url)
         if not html:
             return []
-        jobs = self._parse_generic_html(html, url) or self._read_boards(html, url)
+        jobs = self._read_site_software(html, url) or self._parse_generic_html(html, url) or self._read_boards(html, url)
         if jobs:
             return jobs
 
@@ -648,6 +804,10 @@ class JobScraper:
             return self._scrape_ashby(url)
         elif platform == 'smartrecruiters':
             return self._scrape_smartrecruiters(url)
+        elif platform == 'oracle':
+            return self._scrape_oracle(url)
+        elif platform == 'hireology':
+            return self._scrape_hireology(url)
         else:
             return self._scrape_generic(url)
 

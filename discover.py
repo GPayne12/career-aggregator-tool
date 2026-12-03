@@ -130,7 +130,46 @@ ATS_LINKS = [
     # A posting's link on www, and the widget companies put on their own page.
     (r"https?://www\.smartrecruiters\.com/(?:job-api/public/search/widgets/([A-Za-z0-9_-]+)/postings|([A-Za-z0-9_-]+)/\d{6,})", "smartrecruiters",
      lambda m: f"https://careers.smartrecruiters.com/{m.group(1) or m.group(2)}"),
+    # Oracle Recruiting: its own address, or what a page on the company's domain loads from it.
+    (r"https?://([a-z0-9.-]+\.oraclecloud\.com)(?::443)?/hcmUI/CandidateExperience/[A-Za-z-]+/sites/([A-Za-z0-9_-]+)", "oracle",
+     lambda m: f"https://{m.group(1)}/hcmUI/CandidateExperience/en/sites/{m.group(2)}"),
+    (r"https?://([a-z0-9.-]+\.oraclecloud\.com)(?::443)?/hcmRestApi/[^\s\"'<>]*?siteNumber=([A-Za-z0-9_-]+)", "oracle",
+     lambda m: f"https://{m.group(1)}/hcmUI/CandidateExperience/en/sites/{m.group(2)}"),
+    (r"https?://(?:careers\.hireology\.com|api\.hireology\.com/v2/public/careers)/([A-Za-z0-9_-]+)", "hireology",
+     lambda m: f"https://careers.hireology.com/{m.group(1)}"),
 ]
+
+
+def oracle_parts(url: str) -> Tuple[str, str, str]:
+    """(host, site, location id) of an Oracle Recruiting address. The location is the one
+    picked on the page ("locationId=…"), "" when there is none."""
+    p = urlparse(url)
+    m = re.search(r"/sites/([A-Za-z0-9_-]+)", p.path)
+    loc = re.search(r"(?:^|&)locationId=(\d+)", p.query)
+    return p.hostname or "", m.group(1) if m else "", loc.group(1) if loc else ""
+
+
+def oracle_page(url: str, limit: int, offset: int) -> Tuple[List[Dict], int]:
+    """(postings, total) from an Oracle board, newest first. Raises when it doesn't answer."""
+    host, site, loc = oracle_parts(url)
+    finder = f"findReqs;siteNumber={site},limit={limit},offset={offset},sortBy=POSTING_DATES_DESC"
+    if loc:
+        finder += f",locationId={loc}"
+    r = requests.get(f"https://{host}/hcmRestApi/resources/latest/recruitingCEJobRequisitions"
+                     f"?onlyData=true&expand=requisitionList.secondaryLocations&finder={finder}",
+                     headers=UA, timeout=30)
+    r.raise_for_status()
+    item = (r.json().get("items") or [{}])[0]
+    return item.get("requisitionList") or [], item.get("TotalJobsCount") or 0
+
+
+def hireology_jobs(url: str) -> Tuple[List[Dict], int]:
+    """(postings, total) from a Hireology board. Raises when it doesn't answer."""
+    slug = urlparse(url).path.strip("/").split("/")[0]
+    r = requests.get(f"https://api.hireology.com/v2/public/careers/{slug}", headers=UA, timeout=TIMEOUT)
+    r.raise_for_status()
+    d = r.json()
+    return d.get("data") or [], d.get("count") or 0
 
 
 def workday_parts(url: str) -> Tuple[str, str, str]:
@@ -176,6 +215,10 @@ def board_jobs(platform: str, url: str) -> Tuple[Optional[int], Optional[str]]:
             r = requests.get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=1",
                              headers=UA, timeout=TIMEOUT)
             return (r.json().get("totalFound") if r.ok else None), None
+        if platform == "oracle":
+            return oracle_page(url, 1, 0)[1], None
+        if platform == "hireology":
+            return hireology_jobs(url)[1], None
     except Exception as e:
         logger.info(f"board check failed {url}: {e}")
     return None, None
@@ -214,6 +257,10 @@ def board_titles(platform: str, url: str, cap: int = 400) -> Optional[List[str]]
         if platform == "smartrecruiters":
             r = requests.get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit=100", headers=UA, timeout=TIMEOUT)
             return [j.get("name", "") for j in r.json().get("content", [])] if r.ok else None
+        if platform == "oracle":
+            return [j.get("Title", "") for j in oracle_page(url, 100, 0)[0]]
+        if platform == "hireology":
+            return [j.get("name", "") for j in hireology_jobs(url)[0]]
     except Exception as e:
         logger.info(f"board titles failed {url}: {e}")
     return None

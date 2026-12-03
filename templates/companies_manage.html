@@ -231,7 +231,7 @@
   // Find: a name, website or career page; it narrows every tab, and the counts follow.
   const findQ = () => document.getElementById('co-find').value.toLowerCase().trim();
   const hit = c => { const q = findQ(); return !q || [c.name, c.website, c.career_url].some(v => (v || '').toLowerCase().includes(q)); };
-  const PLATFORM = { workday: 'Workday', greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', page: 'Careers page', generic: 'Careers page' };
+  const PLATFORM = { workday: 'Workday', greenhouse: 'Greenhouse', lever: 'Lever', ashby: 'Ashby', smartrecruiters: 'SmartRecruiters', oracle: 'Oracle', hireology: 'Hireology', page: 'Careers page', generic: 'Careers page' };
 
   function escH(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
   const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u || ''; } };
@@ -243,6 +243,8 @@
     if (/lever\.co/.test(u)) return 'lever';
     if (/ashbyhq\.com/.test(u)) return 'ashby';
     if (/smartrecruiters\.com/.test(u)) return 'smartrecruiters';
+    if (/oraclecloud\.com\/.*\/sites\//.test(u)) return 'oracle';
+    if (/careers\.hireology\.com/.test(u)) return 'hireology';
     return 'page';
   };
 
