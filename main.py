@@ -6,7 +6,7 @@ from fastapi.templating import Jinja2Templates
 import logging
 from contextlib import asynccontextmanager
 from database import init_db
-from api import companies, discovery, profiles, jobs, pipeline, scrape, settings, digests, chew
+from api import companies, discovery, profiles, jobs, pipeline, scrape, settings, digests, chew, distill
 
 # Set up logging
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -43,6 +43,7 @@ app.include_router(pipeline.router)
 app.include_router(scrape.router)
 app.include_router(settings.router)
 app.include_router(chew.router)
+app.include_router(distill.router)
 
 # Mount static files
 if os.path.exists("static"):

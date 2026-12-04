@@ -1,9 +1,10 @@
 """Removed postings, and how a title or description is read.
 
 A removed posting never comes back: not the same posting, and not the same title
-from the same company posted again under a new link. Removing is one click and
-teaches nothing. (It once asked why, and lowered similar postings; George retired
-that on 2026-11-16. What Survey learns now comes from digested postings: digestion.py.)
+from the same company posted again under a new link. (Removing once asked why, and
+lowered similar postings; George retired that on 2026-11-16. Since 2026-12-04 it asks
+which aspects didn't work, and those only wait in the Profile's triage, to be accepted
+or not by hand: distill.py. Nothing lowers a score.)
 
 role_key, level, years_asked and work_words read a posting; digestion.py uses them.
 """

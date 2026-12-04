@@ -20,6 +20,16 @@
     <div class="pg-act"><span class="pg-note" id="pf-total"></span></div>
   </div>
 
+  <section class="pf-tri" id="pf-tri" aria-labelledby="tri-h" hidden>
+    <h2 id="tri-h">To triage <span class="pf-tri-n" id="tri-n"></span></h2>
+    <p class="pf-hint">What you flushed in the Pipeline (it worked) and what you removed from Survey (it didn't), distilled. Nothing reaches your Profile until you add it here.</p>
+    <p class="pf-tri-msg" id="tri-msg" role="status" hidden></p>
+    <div class="pf-tri-cols">
+      <div class="pf-tri-col" data-pol="worked"><h3>Worked <span>from flushes</span></h3><div id="tri-worked"></div></div>
+      <div class="pf-tri-col" data-pol="didnt"><h3>Didn't work <span>from removals</span></h3><div id="tri-didnt"></div></div>
+    </div>
+  </section>
+
   <div class="pf-sides">
     <section class="pf-side" data-side="want" aria-labelledby="want-h">
       <h2 id="want-h">What you want</h2>
@@ -39,10 +49,29 @@
     </section>
   </div>
 
+  <div class="pf-more">
+    <section aria-labelledby="where-h">
+      <h2 id="where-h">Where</h2>
+      <p class="pf-hint">Places that worked for you. A record: Survey's Where filter doesn't read it yet.</p>
+      <div class="pf-terms" id="where"></div>
+    </section>
+    <section aria-labelledby="pay-h">
+      <h2 id="pay-h">Pay</h2>
+      <p class="pf-hint">Salaries that worked for you. A record too, not a filter.</p>
+      <div class="pf-terms" id="pay"></div>
+    </section>
+  </div>
+
   <section class="pf-out" aria-labelledby="out-h">
     <h2 id="out-h">Leave out</h2>
     <p class="pf-hint">Postings with any of these in the title never show.</p>
     <div class="pf-terms" id="exclude"></div>
+  </section>
+
+  <section class="pf-out pf-avoid" aria-labelledby="avoid-h">
+    <h2 id="avoid-h">Doesn't work</h2>
+    <p class="pf-hint">What you noted from removed postings. A record: it hides nothing. A title word you want gone goes to Leave out, from the triage.</p>
+    <div id="avoid"></div>
   </section>
 </div>
 
@@ -108,6 +137,38 @@
   .pf-flash { animation:pf-flash 1.6s ease-out 1; }
   @keyframes pf-flash { 0%, 40% { box-shadow:0 0 0 2px var(--tang); } 100% { box-shadow:0 0 0 2px transparent; } }
   .pf-page p.pf-empty { font-size:13px; color:var(--ink3); font-style:italic; margin:0 0 12px; }
+
+  /* The triage: flushes and removals, distilled, waiting to be added */
+  .pf-tri { margin:22px 0 6px; padding:16px 18px 8px; border-radius:12px; background:var(--surface); }
+  .pf-tri h2 { font:600 18px var(--serif) !important; margin:0; display:flex; align-items:baseline; gap:8px; }
+  .pf-tri-n { font:600 12px var(--mono); color:var(--ink3); }
+  .pf-tri-cols { display:grid; grid-template-columns:1fr 1fr; gap:0 28px; }
+  .pf-tri-col h3 { font:600 12px var(--mono) !important; color:var(--ink2) !important; margin:6px 0 8px !important; text-transform:none; display:flex; gap:8px; align-items:center; }
+  .pf-tri-col h3::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--pol); }
+  .pf-tri-col h3 span { font-weight:400; color:var(--ink3); }
+  .pf-tri-col[data-pol="worked"] { --pol:var(--can); }
+  .pf-tri-col[data-pol="didnt"] { --pol:var(--miss); }
+  .pf-tri-card { background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:10px 12px 4px; margin-bottom:10px; }
+  .pf-tri-head { display:flex; gap:8px; align-items:baseline; margin-bottom:2px; }
+  .pf-tri-head b { font:600 15px/1.3 var(--serif); }
+  .pf-tri-head .co { font-size:13px; color:var(--ink3); white-space:nowrap; }
+  .pf-tri-head .pf-btn { margin-left:auto; }
+  .pf-tri-item { display:grid; grid-template-columns:96px 1fr; gap:2px 10px; padding:7px 0 5px; border-top:1px solid var(--hair); align-items:start; }
+  .pf-tri-k { font:12px var(--mono); color:var(--ink3); padding-top:4px; }
+  .pf-tri-v { font-size:15px; line-height:1.4; padding-top:2px; }
+  .pf-page .pf-tri-v input { height:auto !important; }
+  .pf-page .pf-tri-v input, .pf-page .pf-tri-v textarea { width:100%; box-sizing:border-box; margin:0 !important; padding:3px 8px !important;
+                                                          font:14px/1.4 var(--serif) !important; border:1px solid var(--line) !important; border-radius:6px !important; background:var(--paper) !important; }
+  .pf-page .pf-tri-v textarea { resize:vertical; min-height:0 !important; overflow:hidden; }
+  .pf-tri-acts { grid-column:2; display:flex; flex-wrap:wrap; gap:2px; margin-left:-7px; }
+  html body .pf-btn--go { color:var(--ok) !important; }
+  .pf-page p.pf-tri-msg { font:12px var(--mono); color:var(--ok); margin:0 0 8px; }
+  .pf-page p.pf-tri-empty { font-size:13px; color:var(--ink3); font-style:italic; margin:0 0 12px; }
+  .pf-more { display:grid; grid-template-columns:1fr 1fr; gap:0 40px; margin-top:30px; padding-top:16px; border-top:1px solid var(--line); }
+  .pf-more h2 { font:600 18px var(--serif) !important; margin:0; }
+  .pf-avoid h4 { font:500 12px var(--mono) !important; color:var(--ink3) !important; margin:10px 0 6px !important; text-transform:none; }
+  .pf-avoid .pf-term { white-space:normal; }
+  @media (max-width: 760px) { .pf-tri-cols, .pf-more { grid-template-columns:1fr; } }
 
   @media (max-width: 760px) { .pf-sides { grid-template-columns:1fr; gap:28px; } }
 </style>
@@ -294,6 +355,110 @@
     await load();
   });
 
+  // ── The triage: flushes and removals, distilled ─────────────────────────
+  // Flushing a Phased out dot (Pipeline) sends what was desirable; removing a posting
+  // (Survey) sends what didn't work. Each waits here until you add it or say Not this.
+  // Worked: a title → a What you want facet; a responsibility → What you can do (From
+  // the field); a location → Where; a salary → Pay; a company → one more point of
+  // motivation (M) in Landscape. Didn't work: noted under Doesn't work; a title can
+  // also go to Leave out. Nothing changes a score on its own.
+  const ASPECT = { title: 'Title', company: 'Company', location: 'Location', salary: 'Salary', responsibility: 'Responsibility' };
+  const day = iso => new Date(iso.endsWith('Z') ? iso : iso + 'Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const fit = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; };   // a text box as tall as its text
+  let tri = { worked: [], didnt: [], open: 0 }, lists = { where: [], pay: [], avoid: [] }, triShown = false;
+
+  async function loadTriage() {
+    [tri, lists] = await Promise.all([api('/api/distill/triage'), api('/api/distill/profile')]);
+    renderTriage(); renderLists();
+  }
+  function renderTriage() {
+    triShown = triShown || tri.open > 0;   // once shown, it stays to say "all done"
+    $('pf-tri').hidden = !triShown;
+    $('tri-n').textContent = tri.open ? `${tri.open} waiting` : 'all triaged';
+    $('tri-worked').innerHTML = tri.worked.length ? tri.worked.map(cardHtml).join('')
+      : '<p class="pf-tri-empty">Nothing waiting. Flush a Phased out dot in the Pipeline.</p>';
+    $('tri-didnt').innerHTML = tri.didnt.length ? tri.didnt.map(cardHtml).join('')
+      : `<p class="pf-tri-empty">Nothing waiting. Removing a posting in Survey asks what didn't work.</p>`;
+    const fitAll = () => document.querySelectorAll('.pf-tri-v textarea').forEach(fit);
+    fitAll(); document.fonts?.ready.then(fitAll);   // again once the serif has loaded: it wraps differently
+  }
+  const triBtn = (act, label, extra = '', go = true) =>
+    `<button type="button" class="pf-btn pf-btn--quiet${go ? ' pf-btn--go' : ''}" data-tri="${act}" ${extra}>${label}</button>`;
+  function cardHtml(g) {
+    return `<div class="pf-tri-card" data-src="${g.source}" data-ref="${g.ref_id}">
+      <div class="pf-tri-head"><b>${esc(g.title)}</b><span class="co">${esc(g.company)}${g.at ? ` · ${day(g.at)}` : ''}</span>
+        ${triBtn('group-dismiss', 'Not any', 'title="Dismiss everything left from this posting"', false)}</div>
+      ${g.items.map(i => itemHtml(g, i)).join('')}</div>`;
+  }
+  function itemHtml(g, i) {
+    const v = i.aspect === 'responsibility' ? `<textarea rows="2" data-v aria-label="Responsibility">${esc(i.value)}</textarea>`
+      : i.aspect === 'title' ? `<input type="text" data-v value="${esc(i.value)}" aria-label="Title">` : esc(i.value);
+    const acts = g.polarity === 'worked' ? {
+      title: triBtn('accept', '+ Learning design', 'data-to="learning"') + triBtn('accept', '+ AI enablement', 'data-to="ai"'),
+      responsibility: triBtn('accept', '+ What you can do', 'title="Into From the field. Trim it to a phrase first: it is matched in posting text."'),
+      location: triBtn('accept', '+ Where'),
+      salary: triBtn('accept', '+ Pay'),
+      company: triBtn('accept', '+ Motivation', 'title="One more point of M for this company in Landscape (3 at most)"'),
+    }[i.aspect] : triBtn('accept', 'Note it', 'data-to="note"')
+      + (i.aspect === 'title' ? triBtn('accept', 'Leave out', 'data-to="leave_out" title="Noted, and titles with this in them never show. Trim it to the word first."') : '');
+    return `<div class="pf-tri-item" data-item="${i.id}"><span class="pf-tri-k">${ASPECT[i.aspect] || esc(i.aspect)}</span>
+      <div class="pf-tri-v">${v}</div><div class="pf-tri-acts">${acts}${triBtn('dismiss', 'Not this', '', false)}</div></div>`;
+  }
+  function say(msg, err = false) {
+    const m = $('tri-msg');
+    m.textContent = msg; m.hidden = false; m.style.color = err ? 'var(--miss)' : '';
+    clearTimeout(say.t); say.t = setTimeout(() => { m.hidden = true; }, 6000);
+  }
+  $('pf-tri').addEventListener('input', e => { if (e.target.matches('textarea')) fit(e.target); });
+  $('pf-tri').addEventListener('click', async e => {
+    const t = e.target.closest('[data-tri]'); if (!t) return;
+    const card = t.closest('.pf-tri-card'), row = t.closest('.pf-tri-item');
+    t.disabled = true;
+    try {
+      if (t.dataset.tri === 'group-dismiss') {
+        const d = await api('/api/distill/groups/dismiss', { method: 'POST', body: JSON.stringify({ source: card.dataset.src, ref_id: Number(card.dataset.ref) }) });
+        say(`Dismissed ${d.dismissed} from ${card.querySelector('b').textContent}.`);
+      } else if (t.dataset.tri === 'dismiss') {
+        await api(`/api/distill/items/${row.dataset.item}/dismiss`, { method: 'POST' });
+        say('Not this: dismissed.');
+      } else {
+        const v = row.querySelector('[data-v]');
+        const d = await api(`/api/distill/items/${row.dataset.item}/accept`, { method: 'POST', body: JSON.stringify({ value: v ? v.value : null, to: t.dataset.to || null }) });
+        say(`Added to ${d.placed}.`);
+      }
+      await Promise.all([loadTriage(), load()]);   // facets, Leave out and the counts follow
+    } catch (x) { t.disabled = false; say(x.message, true); }
+  });
+
+  // ── Where, Pay, Doesn't work: lists the triage adds to; edit them here ───
+  function renderLists() {
+    for (const k of ['where', 'pay']) {
+      $(k).innerHTML = lists[k].map(v => `<span class="pf-term">${esc(v)}<button type="button" data-list="${k}" data-val="${esc(v)}" aria-label="Remove ${esc(v)}" title="Remove">×</button></span>`).join('')
+        + `<input type="text" class="pf-add" data-list-add="${k}" placeholder="${k === 'where' ? 'add a place' : 'add a salary'}" aria-label="Add to ${k === 'where' ? 'Where' : 'Pay'}" autocomplete="off">`;
+    }
+    const by = {};
+    lists.avoid.forEach(x => (by[x.aspect] = by[x.aspect] || []).push(x));
+    const order = ['title', 'location', 'salary', 'responsibility'].filter(a => by[a]);
+    $('avoid').innerHTML = order.length ? order.map(a => `<h4>${ASPECT[a]}</h4><div class="pf-terms">${by[a].map(x =>
+        `<span class="pf-term" title="${x.from ? `From ${esc(x.from)}` : ''}">${esc(x.value)}<button type="button" data-list="avoid" data-aspect="${a}" data-val="${esc(x.value)}" aria-label="Remove ${esc(x.value)}" title="Remove">×</button></span>`).join('')}</div>`).join('')
+      : '<p class="pf-empty">Nothing noted yet.</p>';
+  }
+  document.querySelector('.pf-page').addEventListener('click', async e => {
+    const t = e.target.closest('[data-list]'); if (!t) return;
+    lists = await api(`/api/distill/profile/${t.dataset.list}/remove`, { method: 'POST', body: JSON.stringify({ value: t.dataset.val, aspect: t.dataset.aspect || null }) });
+    renderLists();
+  });
+  document.querySelector('.pf-page').addEventListener('keydown', async e => {
+    const t = e.target;
+    if (!t.matches('[data-list-add]') || e.key !== 'Enter') return;
+    e.preventDefault();
+    const k = t.dataset.listAdd, value = t.value.trim();   // one at a time: places and salaries have commas
+    if (!value) return;
+    lists = await api(`/api/distill/profile/${k}`, { method: 'POST', body: JSON.stringify({ value }) });
+    renderLists(); flash($(k)); document.querySelector(`[data-list-add="${k}"]`)?.focus();
+  });
+
   load();
+  loadTriage();
 </script>
 {% endblock %}

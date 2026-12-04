@@ -185,6 +185,21 @@
   .pl-panel p.saved-note { font:12px var(--mono); color:var(--ok); min-height:1em; margin-top:4px; }
   .pl-panel p.err { color:var(--miss); font-size:13px; }
 
+  /* Flush: a phased-out posting, distilled. Tick what was desirable; edit it your way. */
+  .fl-rows { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+  .fl-row { display:grid; grid-template-columns:16px 92px 1fr; gap:8px; align-items:start; }
+  .pl-panel .fl-row input[type=checkbox] { width:auto !important; height:auto !important; margin:7px 0 0 !important; accent-color:var(--ok); }
+  .fl-k { font:12px var(--mono); color:var(--ink3); padding-top:6px; }
+  .pl-panel .fl-row input[type=text], .pl-panel .fl-row textarea { font:14px/1.4 var(--serif) !important; padding:4px 8px !important; min-height:0;
+                                     border:1px solid var(--line) !important; border-radius:6px !important; background:var(--paper) !important; color:var(--ink3); }
+  .pl-panel .fl-row textarea { resize:vertical; }
+  .pl-panel .fl-row.is-on input[type=text], .pl-panel .fl-row.is-on textarea { border-color:var(--ok) !important; color:var(--ink); background:rgba(45,106,79,.04) !important; }
+  .fl-sub { font:12px var(--mono); color:var(--ink3); margin:10px 0 0 24px; }
+  .fl-resp { display:flex; flex-direction:column; gap:6px; }
+  .fl-resp .fl-row { grid-template-columns:16px 1fr; }
+  .fl-resp .fl-k { display:none; }
+  html body .pl-btn[data-act=flush-add] { align-self:flex-start; margin-left:16px; }
+
   /* Toast: what just changed, with Undo */
   .pl-toast { position:absolute; left:50%; bottom:56px; transform:translateX(-50%); z-index:12; display:flex; gap:12px; align-items:center;
               padding:9px 10px 9px 16px; border-radius:999px; background:#1a1916; color:#ece9e2; font:13px var(--serif); box-shadow:0 6px 20px rgba(0,0,0,.25); white-space:nowrap; }
@@ -535,7 +550,7 @@
   }
   function renderPanel() {
     const panel = document.getElementById('panel');
-    if (mode === 'add') return;   // the add form keeps what's typed
+    if (mode === 'add' || mode === 'flush') return;   // the add and flush forms keep what's typed
     if (mode === 'digested') return renderDigestedPanel();
     const a = byId[selected];
     panel.hidden = !a;
@@ -607,8 +622,116 @@
         ${c.applied_date ? `<dt>applied</dt><dd>${fmtDate(c.applied_date)}</dd>` : ''}
       </dl>
       <p class="muted" style="margin-top:10px">Kept whole in Survey's Digested pile, with everything prepared for it. Its nutrients feed your profile and Survey.</p>
-      <div class="row"><button type="button" class="pl-btn" data-act="restore">Bring it back to ${backTo(c)}</button></div>`;
+      <h3>Flush</h3>
+      <p class="muted">Done with it? Flush it out of Phased out and keep only what was desirable: you pick the parts, and they wait in Profile's triage.</p>
+      <div class="row"><button type="button" class="pl-btn pl-btn--solid" data-act="flush" title="F">Flush…</button><button type="button" class="pl-btn" data-act="restore">Bring it back to ${backTo(c)}</button></div>`;
   }
+  // ── Flush: a phased-out posting, distilled ───────────────────────────────
+  // Flushing takes a dot out of Phased out for good and keeps only what was desirable
+  // about it: tick the parts (title, company, locations, salary, up to five
+  // responsibilities), edit them your way, and they wait in Profile's triage. Only a
+  // digested posting can be flushed (every Phased out dot is one). It stays digested,
+  // so Survey still knows it. Undo puts the dot back.
+  const FL_MAX = 5;
+  const fit = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; };   // a text box as tall as its text
+  let flushing = null;   // { c: the phased-out item }
+  async function openFlush(digestId) {
+    const c = phased.find(x => x.digest_id === digestId); if (!c) return;
+    mode = 'flush'; flushing = null; hideTip();
+    const panel = document.getElementById('panel');
+    panel.hidden = false;
+    panel.innerHTML = `<button type="button" class="pl-close" data-act="close" aria-label="Close">Close ×</button>
+      <h2>${esc(c.title)}</h2><p class="pl-panel-co">${esc(c.company)}</p><p class="muted" data-fl-wait>Reading the posting…</p>`;
+    try {
+      const r = await fetch(`/api/distill/digest/${digestId}`);
+      const p = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(p.detail || `Error ${r.status}`);
+      if (mode !== 'flush' || selectedDigest !== digestId) return;
+      flushing = { c };
+      panel.innerHTML = flushHtml(c, p);
+      panel.querySelectorAll('textarea[data-fl-v]').forEach(fit);
+      paintFlush();
+    } catch (x) { const w = panel.querySelector('[data-fl-wait]'); if (w) w.textContent = `Couldn't read it: ${x.message}`; }
+  }
+  const flRow = (aspect, label, value, ph = '') => `<div class="fl-row" data-aspect="${aspect}">
+      <input type="checkbox" data-fl-chk aria-label="Keep this ${esc(label || aspect)}">
+      <span class="fl-k">${esc(label)}</span>
+      ${aspect === 'responsibility'
+        ? `<textarea data-fl-v rows="2" placeholder="${esc(ph)}">${esc(value)}</textarea>`
+        : `<input type="text" data-fl-v value="${esc(value)}" placeholder="${esc(ph)}">`}
+    </div>`;
+  function flushHtml(c, p) {
+    const locs = p.locations.length ? p.locations : [''];
+    const resp = (p.responsibilities.length ? p.responsibilities : ['']).slice(0, FL_MAX);
+    return `<button type="button" class="pl-close" data-act="close" aria-label="Close">Close ×</button>
+      <h2>${esc(c.title)}</h2>
+      <p class="pl-panel-co">${esc(c.company)}</p>
+      <h3>Flush · what was desirable about it?</h3>
+      <p class="muted">Tick what you'd want again, and edit it to say it your way. The ticked parts wait in Profile's triage; the posting leaves Phased out.</p>
+      <div class="fl-rows">
+        ${flRow('title', 'Title', p.title)}
+        ${flRow('company', 'Company', p.company)}
+        ${locs.map((l, i) => flRow('location', i ? '' : (locs.length > 1 ? 'Locations' : 'Location'), l, 'not stated')).join('')}
+        ${flRow('salary', 'Salary', p.salary, 'not stated')}
+        <div class="fl-sub">Responsibilities <span data-fl-rn></span>${p.responsibilities.length ? '' : (p.has_text ? ' · none found in its text: add your own' : ' · no text read: add your own')}</div>
+        <div class="fl-resp">${resp.map(r => flRow('responsibility', '', r, 'what the work was')).join('')}</div>
+        <button type="button" class="pl-btn pl-btn--quiet" data-act="flush-add">+ Add one</button>
+      </div>
+      <div class="row"><button type="button" class="pl-btn pl-btn--solid" data-act="flush-go">Flush</button>
+        <button type="button" class="pl-btn pl-btn--quiet" data-act="flush-cancel">Cancel</button></div>
+      <p class="err" data-fl-err hidden></p>`;
+  }
+  function flushItems() {
+    return [...document.querySelectorAll('#panel .fl-row')].filter(r => r.querySelector('[data-fl-chk]').checked)
+      .map(r => ({ aspect: r.dataset.aspect, value: r.querySelector('[data-fl-v]').value.trim() })).filter(i => i.value);
+  }
+  function paintFlush() {
+    const panel = document.getElementById('panel');
+    if (!panel.querySelector('[data-act=flush-go]')) return;
+    panel.querySelectorAll('.fl-row').forEach(r => r.classList.toggle('is-on', r.querySelector('[data-fl-chk]').checked));
+    const resp = panel.querySelectorAll('.fl-resp .fl-row');
+    const on = [...resp].filter(r => r.querySelector('[data-fl-chk]').checked).length;
+    panel.querySelector('[data-fl-rn]').textContent = `· ${on} of ${FL_MAX} at most`;
+    panel.querySelector('[data-act=flush-add]').hidden = resp.length >= FL_MAX;
+    const n = flushItems().length;
+    panel.querySelector('[data-act=flush-go]').textContent = n ? `Flush · ${n} to Profile` : 'Flush, keep nothing';
+  }
+  function addFlushRow() {
+    const box = document.querySelector('#panel .fl-resp');
+    if (!box || box.children.length >= FL_MAX) return;
+    box.insertAdjacentHTML('beforeend', flRow('responsibility', '', '', 'what the work was'));
+    box.lastElementChild.querySelector('[data-fl-v]').focus();
+    paintFlush();
+  }
+  async function doFlush(btn) {
+    const c = flushing && flushing.c; if (!c) return;
+    const items = flushItems();
+    btn.disabled = true; btn.textContent = 'Flushing…';
+    try {
+      const r = await fetch(`/api/distill/flush/${c.digest_id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.detail || `Error ${r.status}`);
+      flushing = null; closePanel(); await load();
+      toast(`Flushed: ${c.title}${d.items ? ` · ${d.items} to Profile's triage` : ''}`, async () => {
+        const u = await fetch(`/api/distill/unflush/${c.digest_id}`, { method: 'POST' });
+        if (!u.ok) return toast(`Couldn't undo the flush of ${c.title}.`);
+        await load(); selectDigested(c.digest_id);
+      });
+    } catch (x) {
+      btn.disabled = false; paintFlush();
+      const e = document.querySelector('#panel [data-fl-err]');
+      if (e) { e.textContent = `Couldn't flush it: ${x.message}`; e.hidden = false; }
+    }
+  }
+  document.getElementById('panel').addEventListener('input', e => {
+    if (mode !== 'flush') return;
+    const row = e.target.closest('.fl-row');
+    if (row && e.target.matches('[data-fl-v]') && e.target.value.trim()) row.querySelector('[data-fl-chk]').checked = true;   // typing keeps it
+    if (e.target.matches('textarea[data-fl-v]')) fit(e.target);
+    paintFlush();
+  });
+  document.getElementById('panel').addEventListener('change', () => { if (mode === 'flush') paintFlush(); });
+
   // Phased out, as dots: the same marks as the lanes, in phased-out grey, left to right
   // by time since phasing out (today at the left, two months and more at the right, on
   // a lane's age scale), with the same faint age guides. Click one to see it.
@@ -655,7 +778,7 @@
     const d = phasedDays(c);
     tip.innerHTML = `<b>${esc(c.title)}</b><span class="co">${esc(c.company)}</span>
       <span class="k">Phased out${c.digested_at ? ` ${d < 1 ? 'today' : span(d) + ' ago'}` : ''} · from ${fromLabel(c)}${c.applied_date ? ` · applied ${fmtDate(c.applied_date)}` : ''}</span>
-      ${c.location ? `<span class="k">${esc(c.location)}</span>` : ''}`;
+      ${c.location ? `<span class="k">${esc(c.location)}</span>` : ''}<span class="k">Click to bring it back, or flush it</span>`;
     tip.hidden = false;
     const x = e.clientX - box.left, y = e.clientY - box.top;
     const w = tip.offsetWidth, h = tip.offsetHeight;
@@ -668,6 +791,10 @@
 
   document.getElementById('panel').addEventListener('click', async e => {
     const t = e.target.closest('[data-stage], [data-act]'); if (!t) return;
+    if (t.dataset.act === 'flush' && mode === 'digested') return openFlush(selectedDigest);
+    if (t.dataset.act === 'flush-add') return addFlushRow();
+    if (t.dataset.act === 'flush-cancel' && mode === 'flush') { mode = 'digested'; flushing = null; return renderDigestedPanel(); }
+    if (t.dataset.act === 'flush-go' && mode === 'flush') return doFlush(t);
     if (t.dataset.act === 'restore' && mode === 'digested') {
       const c = phased.find(x => x.digest_id === selectedDigest); if (!c) return;
       t.disabled = true; t.textContent = 'Bringing it back…';
@@ -709,6 +836,7 @@
   document.addEventListener('keydown', e => {
     if (e.target.closest('input, textarea, select')) return;
     if (e.key === 'Escape') { if (mode) closePanel(); hideTip(); return; }
+    if (mode === 'digested' && e.key.toLowerCase() === 'f') { e.preventDefault(); return openFlush(selectedDigest); }
     const a = byId[selected]; if (!a || mode !== 'item') return;
     const i = ORDER.indexOf(stageOf(a));
     if (e.key === 'ArrowRight' && i < ORDER.length - 1) { e.preventDefault(); move(a.id, ORDER[i + 1]); }

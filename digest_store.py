@@ -152,7 +152,9 @@ def restore(db: Session, c: Digest) -> Optional[PipelineJob]:
 
 
 def phased_out_count(db: Session) -> int:
-    return db.query(Digest).filter(Digest.source == PIPELINE_SOURCE).count()
+    """Phased out and not yet flushed (a flushed one has left Phased out)."""
+    return sum(1 for (ctx,) in db.query(Digest.context_json).filter(Digest.source == PIPELINE_SOURCE).all()
+               if not json.loads(ctx or "{}").get("flushed"))
 
 
 def build_taste(sets: Dict[str, List[dict]]) -> digestion.Taste:

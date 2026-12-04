@@ -298,25 +298,35 @@ def search_jobs(
     return JobsListResponse(profile=profile_label, total=len(results), results=results)
 
 
+class RemoveBody(BaseModel):
+    didnt_work: List[str] = []     # title, location, salary, responsibility (never the company)
+
+
 @router.post("/{job_id}/remove")
-def remove_job(job_id: int, db: Session = Depends(get_db)):
-    """Remove a posting from Survey for good. One click, no question: what Survey
-    learns comes from digested postings, not from removed ones."""
+def remove_job(job_id: int, body: Optional[RemoveBody] = None, db: Session = Depends(get_db)):
+    """Remove a posting from Survey for good. Survey asks which aspects didn't work;
+    those wait in the Profile's triage (api/distill.py). Nothing lowers a score."""
+    from api.distill import record_removal
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
     removal = Removal(job_id=job.id, company_id=job.company_id, title=job.title, url=job.url, reason="removed")
     db.add(removal)
+    db.flush()
+    n = record_removal(db, removal, job, body.didnt_work) if body and body.didnt_work else 0
     db.commit()
-    return {"removed": job.id, "id": removal.id}
+    return {"removed": job.id, "id": removal.id, "to_triage": n}
 
 
 @router.delete("/removals/{removal_id}", status_code=204)
 def undo_removal(removal_id: int, db: Session = Depends(get_db)):
-    """Undo a removal: the posting returns to Survey."""
+    """Undo a removal: the posting returns to Survey, and what it sent to the
+    Profile's triage is withdrawn (anything already accepted stays)."""
+    from models import Distillate
     removal = db.query(Removal).filter(Removal.id == removal_id).first()
     if not removal:
         raise HTTPException(status_code=404, detail="Removal not found")
+    db.query(Distillate).filter(Distillate.removal_id == removal.id, Distillate.state == "open").delete()
     db.delete(removal)
     db.commit()
 

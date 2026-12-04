@@ -476,10 +476,13 @@ def pipeline_field(db: Session = Depends(get_db)):
             "has_posting": bool(pj.posting_text), "checklist": check,
         })
     # Phased out: digested applications, newest first. They left the Pipeline, but the
-    # field lists them along its foot (and Undo there is the digest's undo).
+    # field lists them along its foot (and Undo there is the digest's undo). A flushed
+    # one has been distilled into the Profile's triage and leaves Phased out.
     phased = []
     for ch in db.query(Digest).filter(Digest.source == PIPELINE_SOURCE).order_by(Digest.created_at.desc(), Digest.id.desc()).all():
         ctx = json.loads(ch.context_json or "{}")
+        if ctx.get("flushed"):
+            continue
         c = companies.get(ch.company_id)
         phased.append({
             "digest_id": ch.id, "title": ch.title, "company": c.name if c else "Unknown",

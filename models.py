@@ -140,8 +140,9 @@ class Job(Base):
 
 
 class Removal(Base):
-    """A posting removed from Survey: it never comes back. Removing asks no question
-    and teaches nothing; Survey learns from digested postings instead (see digestion.py)."""
+    """A posting removed from Survey: it never comes back. Removing asks which aspects
+    didn't work (title, location, salary, responsibilities); those wait in the Profile's
+    triage as Distillates. Nothing lowers a score (see distill.py)."""
     __tablename__ = "removals"
 
     id = Column(Integer, primary_key=True)
@@ -174,6 +175,28 @@ class Digest(Base):
     # days_old, region, previewed.
     context_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class Distillate(Base):
+    """One aspect of a posting, waiting in the Profile's triage (see distill.py).
+    polarity "worked" comes from a flush (a digested posting, flushed in the Pipeline);
+    "didnt" from removing a posting in Survey. state: open, accepted, dismissed."""
+    __tablename__ = "distillates"
+
+    id = Column(Integer, primary_key=True)
+    polarity = Column(String(10), nullable=False)       # worked, didnt
+    source = Column(String(10), nullable=False)         # flush, removal
+    digest_id = Column(Integer, nullable=True)
+    removal_id = Column(Integer, nullable=True)
+    job_id = Column(Integer, nullable=True)
+    company_id = Column(Integer, nullable=True)
+    posting_title = Column(String(500), nullable=True)
+    aspect = Column(String(20), nullable=False)         # title, company, location, salary, responsibility
+    value = Column(Text, nullable=False)
+    state = Column(String(10), default="open")
+    placed = Column(String(200), nullable=True)         # where it went in the Profile
+    created_at = Column(DateTime, default=datetime.utcnow)
+    resolved_at = Column(DateTime, nullable=True)
 
 
 class Setting(Base):

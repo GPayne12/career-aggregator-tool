@@ -70,6 +70,7 @@ def list_digests(db: Session = Depends(get_db)):
     return [{"id": c.id, "job_id": c.job_id, "title": c.title, "company": names.get(c.company_id),
              "url": c.url, "location": c.location, "has_text": bool((c.description or "").strip()),
              "source": c.source or "survey",
+             "flushed": bool(json.loads(c.context_json or "{}").get("flushed")),
              "digested_at": c.created_at.isoformat() if c.created_at else None,
              "context": json.loads(c.context_json or "{}")}
             for c in db.query(Digest).order_by(Digest.created_at.desc(), Digest.id.desc()).all()]

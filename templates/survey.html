@@ -208,6 +208,20 @@
   .sv-page p.sv-undo { margin-top:4px; color:var(--ink2); }
   .sv-undo[hidden] { display:none; }
 
+  /* Remove: what didn't work, ticked, in a small card by the × it came from */
+  .sv-why { position:fixed; z-index:40; width:300px; box-sizing:border-box; padding:14px 16px 12px; border-radius:10px; background:var(--paper);
+            border:1px solid var(--line); box-shadow:0 10px 30px rgba(26,25,22,.16); font-family:var(--serif); color:var(--ink); }
+  .sv-why p.sv-why-q { margin:0 0 2px; font-size:15px; line-height:1.35; }
+  .sv-why p.sv-why-hint { margin:0 0 8px; font-size:12px; line-height:1.4; color:var(--ink3); }
+  .sv-why-row { display:flex; gap:9px; align-items:flex-start; padding:4px 0; cursor:pointer; font-size:15px; }
+  .sv-why .sv-why-row input { flex:none; width:auto !important; height:auto !important; margin:4px 0 0 !important; padding:0 !important; accent-color:var(--miss); }
+  .sv-why-row small { display:block; max-width:236px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:12px var(--mono); color:var(--ink3); }
+  .sv-why-row.is-off { opacity:.45; cursor:default; }
+  .sv-why-acts { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  html body .sv-why-go { all:unset; cursor:pointer; padding:6px 14px; border-radius:999px; font:600 12px var(--mono) !important; background:var(--miss); color:#fff !important; }
+  html body .sv-why-go:disabled { opacity:.6; cursor:default; }
+  html body .sv-why-go:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+
   /* Digested: the list and what the pile suggests, in the same drawer as a posting's preview */
   .sv-digestp h3 { font:600 15px/1.3 var(--serif) !important; margin:22px 0 4px; padding-top:14px; border-top:1px solid var(--line); color:var(--ink); }
   .sv-digestp p.sv-cp-lede { margin:0 0 4px; font-size:15px; color:var(--ink2); }
@@ -596,7 +610,7 @@
     const ch = e.target.closest('[data-digest]');
     if (ch) return digestJob(Number(ch.dataset.digest));
     const rm = e.target.closest('[data-remove]');
-    if (rm) return removeJob(Number(rm.dataset.remove));
+    if (rm) return removeJob(Number(rm.dataset.remove), rm);
     const b = e.target.closest('.sv-save');
     if (!b || b.disabled) return;
     b.disabled = true; b.textContent = '…';
@@ -639,15 +653,15 @@
   }
 
   // ── Digest and Remove ──────────────────────────────────────────────────
-  // Two icons, side by side, one click each, no question asked.
+  // Two icons, side by side. Digest is one click; Remove asks what didn't work.
   //   Digest:   the right field, not a target. Off the list for good, kept as data,
   //           never pursued. The pile widens what Survey looks for (the Digested drawer).
-  //   Remove: wrong. Off the list for good. It teaches nothing.
+  //   Remove: wrong. Off the list for good. What didn't work waits in Profile's triage.
   // Either can be undone for a few seconds.
   const ICON_DIGEST = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2a6 6 0 1 0 6 6H8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
   const ICON_REMOVE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   const DIGEST_TIP = 'Digest: keep it whole as data, off the list; its nutrients feed your profile and Survey';
-  const REMOVE_TIP = 'Remove it from Survey for good';
+  const REMOVE_TIP = 'Remove it from Survey for good, and say what didn\'t work';
   const pairHtml = (id, over = false) => `<span class="sv-pair">
           <button type="button" class="sv-ico" data-digest${over ? '-over' : ''}="${id}" aria-label="${DIGEST_TIP}" title="${DIGEST_TIP}">${ICON_DIGEST}</button>
           <button type="button" class="sv-ico" data-remove${over ? '-over' : ''}="${id}" aria-label="${REMOVE_TIP}" title="${REMOVE_TIP}">${ICON_REMOVE}</button>
@@ -699,16 +713,80 @@
     digestN++; paintDigestN();
     offerUndo(`Digested: ${j.title}.`, () => send(`/api/digests/${made.id}`, 'DELETE'));
   }
-  async function removeJob(id) {
+  // Remove: not for you. A small card asks which parts didn't work (title, location,
+  // salary, responsibilities; never the company): tick all that apply. They wait in
+  // Profile's triage, and nothing changes until you accept them there. Nothing
+  // ticked, it is simply removed. Esc or Cancel keeps the posting.
+  const WHY = [['title', 'Title'], ['location', 'Location'], ['salary', 'Salary'], ['responsibility', 'Responsibilities']];
+  let why = null;   // { el, id }
+  function closeWhy() { if (why) { why.el.remove(); why = null; } }
+  function whyNote(k, text, off) {
+    const row = why && why.el.querySelector(`.sv-why-row[data-k="${k}"]`); if (!row) return;
+    row.querySelector('small').textContent = text;
+    row.classList.toggle('is-off', !!off);
+    const cb = row.querySelector('input'); cb.disabled = !!off; if (off) cb.checked = false;
+    paintWhy();
+  }
+  function paintWhy() {
+    if (!why) return;
+    const n = why.el.querySelectorAll('input:checked').length;
+    why.el.querySelector('[data-why-go]').textContent = n ? `Remove · ${n} to Profile` : 'Remove';
+  }
+  function removeJob(id, anchor) {
     const j = jobs.find(x => x.job_id === id); if (!j) return;
+    closeWhy();
+    const el = document.createElement('div');
+    el.className = 'sv-why'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', `Remove ${j.title}`);
+    el.innerHTML = `<p class="sv-why-q">What didn't work about <b>${escH(j.title)}</b>?</p>
+      <p class="sv-why-hint">Tick all that apply. They wait in Profile's triage: nothing changes until you accept them there.</p>
+      ${WHY.map(([k, label]) => `<label class="sv-why-row" data-k="${k}"><input type="checkbox" value="${k}"><span>${label}<small></small></span></label>`).join('')}
+      <div class="sv-why-acts"><button type="button" class="sv-why-go" data-why-go>Remove</button><button type="button" class="sv-link" data-why-cancel>Cancel</button></div>`;
+    document.body.appendChild(el);
+    why = { el, id };
+    whyNote('title', j.title);
+    whyNote('location', j.location || 'not stated', !j.location);
+    whyNote('salary', j.salary || 'not stated', !j.salary);
+    whyNote('responsibility', 'reading the posting…', true);
+    // By the × it came from: below it, or above when there's no room.
+    const r = anchor ? anchor.getBoundingClientRect() : { left: innerWidth / 2, right: innerWidth / 2 + 150, top: innerHeight / 3, bottom: innerHeight / 3 };
+    const h = el.offsetHeight;
+    el.style.left = Math.max(8, Math.min(innerWidth - 308, r.right - 300)) + 'px';
+    el.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+    el.querySelector('input:not(:disabled)')?.focus();
+    // Responsibilities come from the posting's text, when it has some.
+    fetch(`/api/distill/job/${id}`).then(r => r.json()).then(p => {
+      if (!why || why.id !== id) return;
+      const n = (p.responsibilities || []).length;
+      whyNote('responsibility', n ? `${n} read from the posting` : (p.has_text ? 'none found in its text' : 'no text read for it'), !n);
+    }).catch(() => whyNote('responsibility', "couldn't read the posting", true));
+    el.addEventListener('change', paintWhy);
+    el.addEventListener('click', e => {
+      if (e.target.closest('[data-why-cancel]')) return closeWhy();
+      if (e.target.closest('[data-why-go]')) return submitWhy();
+    });
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.stopPropagation(); closeWhy(); anchor?.focus(); }
+      if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); e.stopPropagation(); submitWhy(); }
+    });
+  }
+  document.addEventListener('click', e => {
+    if (why && !e.target.closest('.sv-why, [data-remove], [data-remove-over]')) closeWhy();
+  });
+  async function submitWhy() {
+    if (!why) return;
+    const { id, el } = why;
+    const j = jobs.find(x => x.job_id === id); if (!j) return closeWhy();
+    const didnt_work = [...el.querySelectorAll('input:checked')].map(i => i.value);
+    const go = el.querySelector('[data-why-go]'); go.disabled = true; go.textContent = 'Removing…';
     let made;
     try {
-      const r = await send(`/api/jobs/${id}/remove`, 'POST');
+      const r = await send(`/api/jobs/${id}/remove`, 'POST', { didnt_work });
       if (!r.ok) throw new Error(r.status);
       made = await r.json();
-    } catch (err) { $('sv-count').textContent = `Couldn't remove it: ${err.message}`; return; }
+    } catch (err) { go.disabled = false; paintWhy(); $('sv-count').textContent = `Couldn't remove it: ${err.message}`; return; }
+    closeWhy();
     dropRow(id);
-    offerUndo(`Removed: ${j.title}.`, () => send(`/api/jobs/removals/${made.id}`, 'DELETE'));
+    offerUndo(`Removed: ${j.title}.${made.to_triage ? ` ${made.to_triage} to Profile's triage.` : ''}`, () => send(`/api/jobs/removals/${made.id}`, 'DELETE'));
   }
 
   // ── Digested: the list, and what the pile suggests ─────────────────────
@@ -759,7 +837,7 @@
       ${S.never_worth_reading.length ? `<p class="sv-cp-note">Read at length, with never a title worth reading: ${S.never_worth_reading.map(x => `${escH(x.company)} (${x.read} postings)`).join(', ')}. Pausing these in Landscape shortens a survey.</p>` : ''}`;
     const when = iso => dayLabel(iso);
     const items = list.length ? `<ul>${list.map(x => `<li><a href="${escH(x.url)}" target="_blank" rel="noopener">${escH(x.title)}</a>
-        <span class="sv-cp-meta">${escH(x.company || '')} · ${x.source === 'pipeline' ? `phased out ${when(x.digested_at)}${x.context.phased_out_from === 'applied' || (x.context.pipeline || {}).applied_date ? ', after applying' : ''}` : `digested ${when(x.digested_at)}`}${x.context.score != null ? ` · ${x.context.score}% then` : ''}${x.context.rank ? `, ${x.context.rank} of ${x.context.of}` : ''}${x.has_text ? '' : ' · title only'}</span></li>`).join('')}</ul>`
+        <span class="sv-cp-meta">${escH(x.company || '')} · ${x.source === 'pipeline' ? `phased out ${when(x.digested_at)}${x.context.phased_out_from === 'applied' || (x.context.pipeline || {}).applied_date ? ', after applying' : ''}` : `digested ${when(x.digested_at)}`}${x.context.score != null ? ` · ${x.context.score}% then` : ''}${x.context.rank ? `, ${x.context.rank} of ${x.context.of}` : ''}${x.has_text ? '' : ' · title only'}${x.flushed ? ' · flushed' : ''}</span></li>`).join('')}</ul>`
       : `<p class="sv-cp-note">Nothing digested yet. The half-circle beside a posting digests it.</p>`;
     return `${head}${counts}
       <h3>Role words to search for</h3>${titles}
@@ -842,7 +920,7 @@
   }
   document.addEventListener('click', e => {
     if ($('sv-over').hidden) return;
-    if (e.target.closest('#sv-over, #sv-undo, [data-preview], [data-pursue], .sv-save, [data-digest], [data-remove], [data-digest-over], [data-remove-over]')) return;
+    if (e.target.closest('#sv-over, #sv-undo, .sv-why, [data-preview], [data-pursue], .sv-save, [data-digest], [data-remove], [data-digest-over], [data-remove-over]')) return;
     closePreview();
   });
   function closePreview() {
@@ -853,7 +931,7 @@
     if (e.target.closest('[data-close]')) return closePreview();
     const go = e.target.closest('[data-pursue]'); if (go) return pursue(Number(go.dataset.pursue), go);
     const ch = e.target.closest('[data-digest-over]'); if (ch) return digestJob(Number(ch.dataset.digestOver));
-    const rm = e.target.closest('[data-remove-over]'); if (rm) return removeJob(Number(rm.dataset.removeOver));
+    const rm = e.target.closest('[data-remove-over]'); if (rm) return removeJob(Number(rm.dataset.removeOver), rm);
     const sv = e.target.closest('[data-save]');
     if (sv && !sv.disabled) {
       sv.disabled = true;
@@ -875,7 +953,7 @@
     if (!open || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key.toLowerCase() === 'p') { e.preventDefault(); pursue(openId); }
     if (e.key.toLowerCase() === 'd') { e.preventDefault(); digestJob(openId); }
-    if (e.key.toLowerCase() === 'x') { e.preventDefault(); removeJob(openId); }
+    if (e.key.toLowerCase() === 'x') { e.preventDefault(); removeJob(openId, document.querySelector('[data-remove-over]')); }
   });
 
   // Pursue: into the pipeline as Saved, then straight into Render (in the studio).
