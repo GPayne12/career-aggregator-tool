@@ -67,9 +67,7 @@
   /* Companies, in the portfolio's hand: paper, hairlines, Source Serif for
      reading and JetBrains Mono for labels and controls, forest green as the
      one accent. No cards; the table is fixed-width so it can't spill. */
-  .co-page { --ink:#1a1916; --ink2:#5c5a55; --ink3:#8a857c; --line:#d4cfc7; --hair:#e9e5dd; --paper:#fffefb; --bg:#faf9f7;
-             --ok:#2d6a4f; --warn:#b5642a; --miss:#b42318; --tang:#c47f00;
-             --mono:'JetBrains Mono', ui-monospace, Menlo, monospace; --serif:'Source Serif 4', Georgia, serif;
+  .co-page { 
              font-family:var(--serif); color:var(--ink); max-width:72rem; margin:0 auto; padding:8px 0 40px; }
   .co-page a { color:var(--ok); text-decoration:none; }
   .co-page a:hover { text-decoration:underline; }
@@ -89,9 +87,7 @@
   :is(.co-page, .co-bar) button.co-btn[aria-pressed="true"] { background:color-mix(in srgb, var(--ok) 10%, transparent) !important; color:var(--ok) !important; border-color:var(--ok); }
 
   /* The third bar, as on the Overview, Survey and Pipeline */
-  .co-bar { --ink:#1a1916; --ink2:#5c5a55; --ink3:#8a857c; --line:#d4cfc7; --hair:#e9e5dd; --paper:#fffefb; --bg:#faf9f7;
-             --ok:#2d6a4f; --warn:#b5642a; --miss:#b42318; --tang:#c47f00;
-             --mono:'JetBrains Mono', ui-monospace, Menlo, monospace; --serif:'Source Serif 4', Georgia, serif;
+  .co-bar { 
              display:flex; align-items:center; gap:4px; padding:7px 20px; min-height:44px; box-sizing:border-box; flex-wrap:wrap;
              background:#faf9f7; border-bottom:1px solid #d4cfc7; position:sticky; top:0; z-index:5; }
   .co-bar .bar3-spacer { flex:1; }
