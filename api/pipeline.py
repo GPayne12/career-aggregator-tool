@@ -483,6 +483,7 @@ def pipeline_field(db: Session = Depends(get_db)):
         c = companies.get(ch.company_id)
         phased.append({
             "digest_id": ch.id, "title": ch.title, "company": c.name if c else "Unknown",
+            "interest": ((c.score_a or 0) + (c.score_m or 0) + (c.score_p or 0)) if c else 0,
             "location": ch.location, "url": ch.url,
             "from": ctx.get("phased_out_from") or (ctx.get("pipeline") or {}).get("status"),
             "applied_date": (ctx.get("pipeline") or {}).get("applied_date"),

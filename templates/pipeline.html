@@ -47,7 +47,6 @@
       <svg id="pl-svg" role="img" aria-label="Applications by stage; higher in a lane moved more recently"></svg>
       <div class="pl-key pl-key--left" id="key-left" aria-hidden="true"></div>
       <div class="pl-key pl-key--right" id="key-right" aria-hidden="true"></div>
-      <div class="pl-phased" id="phased" aria-label="Phased out"></div>
       <div class="pl-tip" id="tip" hidden></div>
       <p class="pl-empty" id="empty" hidden>No applications yet. Save postings in Survey, or use + Add application.</p>
     </div>
@@ -89,12 +88,12 @@
   .lane-rule { stroke:#e4dfd6; stroke-width:.75; }
   .lane-drop { fill:var(--ok); opacity:0; transition:opacity .12s; pointer-events:none; }
   .lane-drop.is-on { opacity:.07; }
-  /* Dragging a dot: it travels above the phased-out chips, which go inert, so the
-     strip reads as one place to drop (into the group), never onto a chip. */
+  /* Dragging a dot: it travels above the phased-out dots, which go inert, so the
+     strip reads as one place to drop (into the group), never onto a dot. */
   .pl-field.is-dragging svg#pl-svg { z-index:3; }
-  .pl-field.is-dragging .pl-phased { pointer-events:none; }
-  .pl-phased .ph-chip { transition:opacity .12s; }
-  .pl-field.is-over-phase .ph-chip { opacity:.3; }
+  .pl-field.is-dragging .ph-node { pointer-events:none; }
+  .ph-node { cursor:pointer; transition:opacity .12s; }
+  .pl-field.is-over-phase .ph-node { opacity:.3; }
   .lane-drop[data-lane=rejected].is-on { opacity:1; fill:rgba(45,106,79,.05); stroke:var(--ok); stroke-width:1.5; stroke-dasharray:6 5; }
   .ph-hint { transition:fill .12s, opacity .12s; }
   .pl-field.is-over-phase .ph-hint { fill:var(--ok); opacity:1; font-weight:600; }
@@ -120,15 +119,9 @@
   .pl-key--left { left:20px; } .pl-key--right { right:20px; }
   .pl-key div { display:flex; align-items:center; gap:7px; font-size:13px; color:var(--ink2); white-space:nowrap; }
 
-  /* Phased out: the digested postings, along the field's foot */
-  .pl-phased { position:absolute; z-index:2; display:flex; flex-wrap:wrap; align-content:flex-start; gap:4px 6px; overflow:auto; box-sizing:border-box; padding:0 10px 8px; }
-  .pl-phased:empty { display:none; }
-  html body .ph-chip { all:unset; box-sizing:border-box; cursor:pointer; max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-                       padding:3px 9px; border-radius:999px; border:1px solid #ddd8ce; background:var(--paper); font:12px var(--serif) !important; color:var(--ink2) !important; }
-  html body .ph-chip span { color:var(--ink3); }
-  html body .ph-chip:hover, html body .ph-chip.is-sel { border-color:var(--ink3); color:var(--ink) !important; }
-  html body .ph-chip.is-sel { box-shadow:0 0 0 1.5px var(--ink); }
-  html body .ph-chip.is-dim { display:none; }
+  /* Phased out: the digested postings, as dots along the field's foot */
+  .ph-node.is-dim { opacity:.15; }
+  .ph-node.is-sel .dot { stroke:var(--ink) !important; stroke-width:2.5px !important; }
   .pl-list h3 i.ph { background:#c9c3b8; }
 
   /* Tooltip */
@@ -355,7 +348,7 @@
       : lanesG.append('text').attr('class', 'age-tick').attr('x', (st.x0 + st.x1) / 2).attr('y', (st.y0 + st.y1) / 2 + 8).attr('text-anchor', 'middle'))
       .classed('ph-hint', true)
       .text('Drop anywhere here to phase out: the application is digested');
-    renderPhased(st);
+    renderPhased(lanesG, st);
     // Age guides, faint, across the lanes.
     const l0 = geo.lanes[0];
     [[0, 'today'], [7, '1 wk'], [30, '1 mo']].forEach(([d, label]) => {
@@ -616,19 +609,62 @@
       <p class="muted" style="margin-top:10px">Kept whole in Survey's Digested pile, with everything prepared for it. Its nutrients feed your profile and Survey.</p>
       <div class="row"><button type="button" class="pl-btn" data-act="restore">Bring it back to ${backTo(c)}</button></div>`;
   }
-  function renderPhased(st) {
-    const box = document.getElementById('phased');
-    Object.assign(box.style, { left: st.x0 + 'px', top: st.y0 + 28 + 'px', width: st.x1 - st.x0 + 'px', height: Math.max(0, st.y1 - st.y0 - 32) + 'px' });
-    box.innerHTML = phased.map(c => `<button type="button" class="ph-chip" data-digest="${c.digest_id}"
-      title="${esc(c.title)} · ${esc(c.company)} · phased out ${fmtDate(c.digested_at)}">${esc(c.title)} <span>· ${esc(c.company)}</span></button>`).join('');
+  // Phased out, as dots: the same marks as the lanes, in phased-out grey, left to right
+  // by time since phasing out (today at the left, two months and more at the right, on
+  // a lane's age scale), with the same faint age guides. Click one to see it.
+  const ageX = (st, d) => st.x0 + 18 + (st.x1 - st.x0 - 40) * Math.min(1, Math.log1p(d) / Math.log1p(AGE_MAX));
+  const phasedDays = c => c.digested_at ? Math.max(0, (Date.now() - when(c.digested_at)) / DAY) : AGE_MAX;
+  function renderPhased(g, st) {
+    if (!phased.length) return;
+    const top = st.y0 + 30, bot = st.y1 - 20, mid = (top + bot) / 2;
+    [[0, 'today'], [7, '1 wk'], [30, '1 mo']].forEach(([d, label]) => {
+      const x = ageX(st, d);
+      g.append('line').attr('class', 'age-rule').attr('x1', x).attr('x2', x).attr('y1', top - 4).attr('y2', bot + 4);
+      g.append('text').attr('class', 'age-tick').attr('x', x + 4).attr('y', st.y1 - 6).text(label);
+    });
+    // Size: company interest, as in the lanes, scaled down together when the strip gets crowded.
+    const base = c => 4 + (c.interest || 0) * 1.25;
+    const need = phased.reduce((s, c) => s + Math.PI * (base(c) + 2) ** 2, 0);
+    const k = Math.max(.45, Math.min(1, Math.sqrt((st.x1 - st.x0) * (bot - top) * .32 / Math.max(need, 1))));
+    const nodes = phased.map((c, i) => {
+      const tx = ageX(st, phasedDays(c));
+      return { c, r: Math.max(3.5, base(c) * k), tx, x: tx + (i % 3) * .5, y: mid + ((i * 7) % 11 - 5) };
+    });
+    d3.forceSimulation(nodes)
+      .force('x', d3.forceX(d => d.tx).strength(.3))
+      .force('y', d3.forceY(mid).strength(.08))
+      .force('c', d3.forceCollide(d => d.r + 1.5).iterations(2))
+      .stop().tick(160);
+    nodes.forEach(d => {
+      d.x = Math.max(st.x0 + d.r + 3, Math.min(st.x1 - d.r - 3, d.x));
+      d.y = Math.max(top + d.r, Math.min(bot - d.r, d.y));
+    });
+    const ph = g.append('g').attr('class', 'ph-nodes').selectAll('g').data(nodes).join('g')
+      .attr('class', 'ph-node').attr('data-digest', d => d.c.digest_id)
+      .attr('transform', d => `translate(${d.x},${d.y})`)
+      .on('mousemove', (e, d) => showPhasedTip(e, d.c))
+      .on('mouseleave', hideTip)
+      .on('click', (e, d) => { e.stopPropagation(); selectDigested(d.c.digest_id); });
+    ph.append('circle').attr('class', 'dot').attr('r', d => d.r)
+      .attr('fill', PHASED_OUT.color).attr('stroke', SURFACE).attr('stroke-width', 2);
+    ph.append('circle').attr('class', 'dot-hit').attr('r', d => Math.max(d.r + 4, 9));
     markPhased(); applyFind();
+  }
+  function showPhasedTip(e, c) {
+    const tip = document.getElementById('tip'), box = document.getElementById('field').getBoundingClientRect();
+    const d = phasedDays(c);
+    tip.innerHTML = `<b>${esc(c.title)}</b><span class="co">${esc(c.company)}</span>
+      <span class="k">Phased out${c.digested_at ? ` ${d < 1 ? 'today' : span(d) + ' ago'}` : ''} · from ${fromLabel(c)}${c.applied_date ? ` · applied ${fmtDate(c.applied_date)}` : ''}</span>
+      ${c.location ? `<span class="k">${esc(c.location)}</span>` : ''}`;
+    tip.hidden = false;
+    const x = e.clientX - box.left, y = e.clientY - box.top;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.min(box.width - w - 8, x + 14) + 'px';
+    tip.style.top = (y + h + 20 > box.height ? y - h - 12 : y + 14) + 'px';
   }
   function markPhased() {
     document.querySelectorAll('[data-digest]').forEach(el => el.classList.toggle('is-sel', mode === 'digested' && Number(el.dataset.digest) === selectedDigest));
   }
-  document.getElementById('phased').addEventListener('click', e => {
-    const t = e.target.closest('[data-digest]'); if (t) { e.stopPropagation(); selectDigested(Number(t.dataset.digest)); }
-  });
 
   document.getElementById('panel').addEventListener('click', async e => {
     const t = e.target.closest('[data-stage], [data-act]'); if (!t) return;
