@@ -11,13 +11,13 @@
 
 {% block content %}
 <div class="pf-page">
-  <div class="pf-head">
+  <div class="pg-head">
     <div>
       <h1>Profile</h1>
-      <p class="pf-summary">One profile, two sides. <b>What you want</b> decides which postings count as a match: Pathways reads their titles.
+      <p class="pg-sum">One profile, two sides. <b>What you want</b> decides which postings count as a match: Pathways reads their titles.
         <b>What you can do</b> lifts the postings whose text asks for your skills.</p>
     </div>
-    <p class="pf-total" id="pf-total"></p>
+    <div class="pg-act"><span class="pg-note" id="pf-total"></span></div>
   </div>
 
   <div class="pf-sides">
@@ -53,12 +53,8 @@
              font-family:var(--serif); color:var(--ink); max-width:72rem; margin:0 auto; padding:8px 0 48px; }
   .pf-page a { color:var(--ok); }
 
-  .pf-head { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid var(--line); }
-  .pf-head h1 { font:600 24px/1.2 var(--serif) !important; margin:0; }
-  .pf-page p.pf-summary { margin:6px 0 0; font-size:15px; color:var(--ink2); max-width:46rem; }
-  .pf-summary b { color:var(--ink); font-weight:600; }
-  .pf-page p.pf-total { margin:0; font:12px var(--mono); color:var(--ink3); white-space:nowrap; }
-  .pf-total b { color:var(--ink); }
+  .pf-page .pg-sum { max-width:46rem; }
+  .pg-note b { color:var(--ink); }
 
   .pf-sides { display:grid; grid-template-columns:1fr 1fr; gap:0 40px; margin-top:22px; }
   .pf-side h2, .pf-out h2 { font:600 18px var(--serif) !important; margin:0; display:flex; align-items:center; gap:9px; }

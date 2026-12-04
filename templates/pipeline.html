@@ -11,7 +11,7 @@
       colour                  the stage group, matching the Overview's bands
       size                    the company's interest, 0 to 9 (motivation + advocacy + postings)
       thin arc                preparation done, of Render's five steps (saved only)
-      hollow                  gone quiet: longer in this stage than it should be
+      hollow                  stale: longer in this stage than it should be
       tangerine pulse         moved in the last day, or just now
     Moving is meant to be quick: drag a dot to a lane, or select it and use ← → (P phases out).
     Changes show at once, with Undo. The page checks every few seconds for changes made
@@ -19,10 +19,6 @@
 
 {% block bar %}
 <nav class="bar3" aria-label="Pipeline">
-  <span class="bar3-stat"><b id="n-prep">—</b> saved</span>
-  <span class="bar3-stat"><b id="n-applied">—</b> applied</span>
-  <span class="bar3-stat"><b id="n-talking">—</b> talking</span>
-  <span class="bar3-stat"><b id="n-quiet">—</b> gone quiet</span>
   <span class="bar3-spacer"></span>
   <label class="bar3-find"><span class="sr">Find an application</span>
     <input id="find" type="search" placeholder="Find a title or company" autocomplete="off"></label>
@@ -31,11 +27,20 @@
     <button type="button" class="bar3-item" data-view="list" role="tab" aria-selected="false">List</button>
   </div>
   <button type="button" class="bar3-item" id="export" title="Download every application as a spreadsheet">Export</button>
-  <button type="button" class="bar3-go" id="add-open">+ Add application</button>
 </nav>
 {% endblock %}
 
 {% block wide %}
+<div class="pg-field">
+<div class="pg-head pg-head--field">
+  <div>
+    <h1>Pipeline</h1>
+    <p class="pg-sum"><b id="n-prep">—</b> saved · <b id="n-applied">—</b> applied · <b id="n-talking">—</b> interviewing · <b id="n-quiet">—</b> stale</p>
+  </div>
+  <div class="pg-act">
+    <button type="button" class="pg-go" id="add-open">+ Add application</button>
+  </div>
+</div>
 <div class="pl">
   <section class="pl-main" aria-label="Applications">
     <div class="pl-field" id="field">
@@ -50,6 +55,7 @@
   </section>
   <aside class="pl-panel" id="panel" aria-live="polite" hidden></aside>
   <div class="pl-toast" id="toast" role="status" hidden></div>
+</div>
 </div>
 
 <style>
@@ -240,7 +246,10 @@
   const when = iso => iso ? new Date(iso.endsWith('Z') ? iso : iso + 'Z') : null;
   const daysIn = a => { const d = when(a.stage_changed_date || a.saved_date); return d ? Math.max(0, (Date.now() - d) / DAY) : 0; };
   const span = d => d < 1 ? 'today' : d < 2 ? '1 day' : d < 14 ? `${Math.floor(d)} days` : d < 60 ? `${Math.floor(d / 7)} weeks` : `${Math.floor(d / 30)} months`;
-  const fmtDate = iso => { const d = when(iso); return d ? d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) : '—'; };
+  // Shown dates follow the studio's one rule (dayLabel, base.html); the spreadsheet and
+  // the line that already says how long ago keep the plain date.
+  const fmtDate = iso => iso ? dayLabel(iso) : '—';
+  const fmtDateAbs = iso => { const d = when(iso); return d ? d.toLocaleDateString([], { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }) : '—'; };
   const stageOf = a => STAGE[a.status] ? a.status : 'saved';
   const isQuiet = a => daysIn(a) > STAGE[stageOf(a)].quiet;
   const isPulsing = a => (pulseUntil.get(a.id) || 0) > Date.now() || daysIn(a) < 1 && a.status !== 'rejected';
@@ -446,7 +455,7 @@
       `<div><svg width="16" height="16"><circle cx="8" cy="8" r="4.5" fill="#5b5fc7"/><path d="M8 1.5 A6.5 6.5 0 0 1 14.5 8" fill="none" stroke="#5b5fc7" stroke-width="1.5"/></svg>Arc: preparation done</div>`;
     document.getElementById('key-right').innerHTML =
       `<div>Higher: moved more recently</div>` +
-      `<div>${dot(SURFACE, '#1f8a5a')}Hollow: gone quiet</div>` +
+      `<div>${dot(SURFACE, '#1f8a5a')}Hollow: stale</div>` +
       `<div><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke="#c47f00" stroke-width="2"/></svg>Pulse: just moved</div>`;
   }
 
@@ -460,7 +469,7 @@
     const s = STAGE[stageOf(a)], d = daysIn(a);
     const steps = PREP_STAGES.has(stageOf(a)) ? `<span class="steps">${stepsOf(a).map(([n, ok]) => ok ? `<i>✓ ${n}</i>` : `○ ${n}`).join('  ')}</span>` : '';
     tip.innerHTML = `<b>${esc(a.title)}</b><span class="co">${esc(a.company)}</span>
-      <span class="k">${s.label} · ${d < 1 ? 'moved today' : span(d) + ' here'}${isQuiet(a) ? ' · gone quiet' : ''}${a.applied_date ? ` · applied ${fmtDate(a.applied_date)}` : ''}</span>
+      <span class="k">${s.label} · ${d < 1 ? 'moved today' : span(d) + ' here'}${isQuiet(a) ? ' · stale' : ''}${a.applied_date ? ` · applied ${fmtDate(a.applied_date)}` : ''}</span>
       ${steps}${a.location || a.salary ? `<span class="k">${esc([a.location, a.salary].filter(Boolean).join(' · '))}</span>` : ''}`;
     tip.hidden = false;
     const x = e.clientX - box.left, y = e.clientY - box.top;
@@ -559,7 +568,7 @@
       <div class="stages">${STAGES.map(btn).join('')}${btn(PHASED_OUT)}</div>
 
       <dl class="facts">
-        <dt>here</dt><dd>${d < 1 ? 'moved today' : span(d)}${isQuiet(a) ? ' <span class="muted">· gone quiet</span>' : ''}</dd>
+        <dt>here</dt><dd>${d < 1 ? 'moved today' : span(d)}${isQuiet(a) ? ' <span class="muted">· stale</span>' : ''}</dd>
         <dt>saved</dt><dd>${fmtDate(a.saved_date)}</dd>
         ${a.applied_date ? `<dt>applied</dt><dd>${fmtDate(a.applied_date)}</dd>` : ''}
         <dt>interest</dt><dd>${a.interest} of 9 <span class="muted">· the company's, set on the Overview</span></dd>
@@ -604,7 +613,7 @@
       <h3>Phased out · digested</h3>
       <dl class="facts">
         <dt>from</dt><dd>${fromLabel(c)}</dd>
-        <dt>when</dt><dd>${fmtDate(c.digested_at)} <span class="muted">· ${span((Date.now() - when(c.digested_at)) / DAY)}${(Date.now() - when(c.digested_at)) / DAY < 1 ? '' : ' ago'}</span></dd>
+        <dt>when</dt><dd>${fmtDateAbs(c.digested_at)} <span class="muted">· ${span((Date.now() - when(c.digested_at)) / DAY)}${(Date.now() - when(c.digested_at)) / DAY < 1 ? '' : ' ago'}</span></dd>
         ${c.applied_date ? `<dt>applied</dt><dd>${fmtDate(c.applied_date)}</dd>` : ''}
       </dl>
       <p class="muted" style="margin-top:10px">Kept whole in Survey's Digested pile, with everything prepared for it. Its nutrients feed your profile and Survey.</p>
@@ -762,8 +771,8 @@
     if (!items.length) { toast('Nothing to export yet.'); return; }
     const cell = v => `"${(v == null ? '' : String(v)).replace(/"/g, '""')}"`;
     const lines = [['Title', 'Company', 'Stage', 'In stage (days)', 'Saved', 'Applied', 'Preparation', 'Notes', 'URL'].join(',')]
-      .concat(items.map(a => [cell(a.title), cell(a.company), cell(STAGE[stageOf(a)].label), Math.floor(daysIn(a)), cell(fmtDate(a.saved_date)),
-        cell(a.applied_date ? fmtDate(a.applied_date) : ''), `${a.prep}/${a.prep_steps}`, cell(a.notes), cell(a.url)].join(',')));
+      .concat(items.map(a => [cell(a.title), cell(a.company), cell(STAGE[stageOf(a)].label), Math.floor(daysIn(a)), cell(fmtDateAbs(a.saved_date)),
+        cell(a.applied_date ? fmtDateAbs(a.applied_date) : ''), `${a.prep}/${a.prep_steps}`, cell(a.notes), cell(a.url)].join(',')));
     const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })), download: 'pipeline.csv' });
     link.click(); URL.revokeObjectURL(link.href);
   });

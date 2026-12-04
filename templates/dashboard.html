@@ -3,7 +3,7 @@
 {% block title %}Overview · Pathways{% endblock %}
 
 {#- Overview: every company as a dot, drawn by how far along it is with you.
-      position (band, outside in)  closed · watching · saved · applied · talking
+      position (band, outside in)  closed · watching · saved · applied · interviewing
       size                         your interest: motivation + advocacy + postings (0–3 each, 0–9)
       filled / hollow              Pathways surveys its verified career page / not yet verified
       tangerine pulse              something new this week: a stage change, or fresh matching postings
@@ -13,8 +13,6 @@
 
 {% block bar %}
 <nav class="bar3" aria-label="Overview">
-  <a class="bar3-item" href="/pipeline"><b id="n-pipeline">—</b> in pipeline</a>
-  <a class="bar3-item" href="/companies/manage"><b id="n-companies">—</b> companies</a>
   <span class="bar3-spacer"></span>
   <label class="bar3-find"><span class="sr">Find a company</span>
     <input id="find" type="search" placeholder="Find a company" autocomplete="off" list="find-list"><datalist id="find-list"></datalist></label>
@@ -26,6 +24,13 @@
 {% endblock %}
 
 {% block wide %}
+<div class="pg-field">
+<div class="pg-head pg-head--field">
+  <div>
+    <h1>Overview</h1>
+    <p class="pg-sum"><a href="/pipeline"><b id="n-pipeline">—</b> in pipeline</a> · <a href="/companies/manage"><b id="n-companies">—</b> companies</a></p>
+  </div>
+</div>
 <div class="ov">
   <section class="ov-main" aria-label="Companies">
     <div class="ov-field" id="field">
@@ -39,6 +44,7 @@
   </section>
   {#- Opens over the right edge when a company is selected. -#}
   <aside class="ov-panel" id="panel" aria-live="polite" hidden></aside>
+</div>
 </div>
 
 <!-- Company edit dialog (from the old dashboard) -->
@@ -170,7 +176,7 @@
 <script>
   // ── Bands, outside in. Position is the main encoding; colour repeats it. ──
   const BANDS = [
-    { key: 'talking',   label: 'talking',   color: '#c47f00', inner: 0.00, outer: 0.15, hint: 'interviewing, or an offer' },
+    { key: 'talking',   label: 'interviewing',   color: '#c47f00', inner: 0.00, outer: 0.15, hint: 'interviewing, or an offer' },
     { key: 'applied',   label: 'applied',   color: '#1f8a5a', inner: 0.15, outer: 0.33, hint: 'an application is in' },
     { key: 'saved', label: 'saved', color: '#5b5fc7', inner: 0.33, outer: 0.50, hint: 'a job saved, not yet applied' },
     { key: 'watching',  label: 'watching',  color: '#8a857c', inner: 0.50, outer: 0.87, hint: 'no application yet' },

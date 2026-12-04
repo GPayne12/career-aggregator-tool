@@ -10,8 +10,6 @@
 
 {% block bar %}
 <nav class="bar3" aria-label="Survey">
-  <button type="button" class="bar3-go" id="sv-run" title="Read every verified career page for new postings">Survey now</button>
-  <span class="bar3-note" id="sv-last"></span>
   <span class="bar3-spacer"></span>
   <div class="bar3-tabs" role="tablist" aria-label="Where" id="sv-where">
     <button type="button" class="bar3-item is-on" data-value="" role="tab" aria-selected="true">All</button>
@@ -51,10 +49,14 @@
 
 {% block content %}
 <div class="sv-page">
-  <div class="sv-head">
+  <div class="pg-head">
     <div>
       <h1>Survey</h1>
-      <p class="sv-summary" id="sv-summary">Loading…</p>
+      <p class="pg-sum" id="sv-summary">Loading…</p>
+    </div>
+    <div class="pg-act">
+      <span class="pg-note" id="sv-last"></span>
+      <button type="button" class="pg-go" id="sv-run" title="Read every verified career page for new postings">Survey now</button>
     </div>
   </div>
 
@@ -88,12 +90,6 @@
                font:500 12px var(--mono) !important; color:var(--ink2) !important; }
   html body .bar3-item:hover { background:var(--surface); }
   html body .bar3-item.is-on, html body .bar3-item[aria-expanded="true"] { color:var(--ok) !important; background:color-mix(in srgb, var(--ok) 10%, transparent); }
-  html body .bar3-go { all:unset; box-sizing:border-box; cursor:pointer; padding:7px 14px; border-radius:999px; white-space:nowrap;
-             font:600 12px var(--mono) !important; background:var(--ok); color:#fff !important; }
-  html body .bar3-go:hover { background:#235840; }
-  html body .bar3-go.is-stop { background:#b42318; }
-  html body .bar3-go.is-stop:hover { background:#8f1c13; }
-  html body .bar3-go:disabled { opacity:.55; cursor:default; }
   .bar3-note { font:12px var(--mono); color:var(--ink3); margin-left:8px; white-space:nowrap; }
   .bar3-spacer { flex:1; }
   .bar3-tabs { display:flex; gap:2px; margin-right:8px; }
@@ -144,11 +140,6 @@
   .sv-page { font-family:var(--serif); color:var(--ink); max-width:72rem; margin:0 auto; padding:8px 0 40px; }
   .sv-page a { color:var(--ok); text-decoration:none; }
   .sv-page a:hover { text-decoration:underline; }
-  .sv-head { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid var(--line); }
-  .sv-head h1 { font:600 24px/1.2 var(--serif) !important; margin:0; color:var(--ink); }
-  .sv-page p.sv-summary { margin:4px 0 0; font-size:15px; color:var(--ink2); }
-  body.embedded .container .sv-page .sv-summary a { font-size:15px !important; }
-  .sv-summary b { color:var(--ink); font-weight:600; }
   html body .sv-btn { all:unset; box-sizing:border-box; cursor:pointer; font:500 12px/1 var(--mono) !important; color:var(--ink2) !important;
             padding:8px 14px; border-radius:999px; border:1px solid var(--line); background:var(--paper); white-space:nowrap; }
   html body .sv-btn:hover { background:var(--surface); color:var(--ink) !important; }
@@ -580,7 +571,7 @@
   }
 
   function row(j, ranked) {
-    const age = !j.posted_date ? '—' : j.days_old > 0 ? `${j.days_old}d ago` : 'today';
+    const age = !j.posted_date ? '—' : dayLabel(j.posted_date);
     const trackName = { learning: 'Learning design', ai: 'AI enablement' }[j.track];
     const kw = ranked && (trackName || j.matched_keywords.length) ? `<span class="sv-kw">${[trackName, ...j.matched_keywords.map(escH)].filter(Boolean).join(' · ')}</span>` : '';
     const match = ranked ? `<td class="sv-match c-hide"><i style="width:${Math.round(j.relevance_score * .4)}px"></i>${j.relevance_score}%</td>` : '';
@@ -638,7 +629,7 @@
   // Once applied (or further), a posting is done here: no Pursue, no Save.
   // (A phased-out application is digested, so its posting is no longer on the list.)
   const DONE = { applied: 'Applied', interviewing: 'Interviewing', offer: 'Offer' };
-  const shortDate = iso => iso ? new Date(iso.endsWith('Z') ? iso : iso + 'Z').toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
+  const shortDate = iso => dayLabel(iso);
   function doneLabel(j) {
     const d = DONE[j.pipeline_status]; if (!d) return '';
     return `${d} ✓${j.applied_date ? ' ' + shortDate(j.applied_date) : ''}`;
@@ -770,7 +761,7 @@
     const S = d.sources;
     const sources = `${S.kept_from.length ? `<p class="sv-cp-note">You keep most from: ${S.kept_from.map(x => `${escH(x.company)} (${x.kept})`).join(', ')}.</p>` : ''}
       ${S.never_worth_reading.length ? `<p class="sv-cp-note">Read at length, with never a title worth reading: ${S.never_worth_reading.map(x => `${escH(x.company)} (${x.read} postings)`).join(', ')}. Pausing these in Landscape shortens a survey.</p>` : ''}`;
-    const when = iso => iso ? new Date(iso.endsWith('Z') ? iso : iso + 'Z').toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
+    const when = iso => dayLabel(iso);
     const items = list.length ? `<ul>${list.map(x => `<li><a href="${escH(x.url)}" target="_blank" rel="noopener">${escH(x.title)}</a>
         <span class="sv-cp-meta">${escH(x.company || '')} · ${x.source === 'pipeline' ? `phased out ${when(x.digested_at)}${x.context.phased_out_from === 'applied' || (x.context.pipeline || {}).applied_date ? ', after applying' : ''}` : `digested ${when(x.digested_at)}`}${x.context.score != null ? ` · ${x.context.score}% then` : ''}${x.context.rank ? `, ${x.context.rank} of ${x.context.of}` : ''}${x.has_text ? '' : ' · title only'}</span></li>`).join('')}</ul>`
       : `<p class="sv-cp-note">Nothing digested yet. The half-circle beside a posting digests it.</p>`;
@@ -826,7 +817,7 @@
     document.querySelectorAll('.sv-table tr[data-row]').forEach(tr => tr.classList.toggle('is-open', Number(tr.dataset.row) === id));
     closeDigested();
     const over = $('sv-over');
-    const age = !j.posted_date ? '' : j.days_old > 0 ? ` · posted ${j.days_old}d ago` : ' · posted today';
+    const age = !j.posted_date ? '' : ` · posted ${dayLabel(j.posted_date)}`;
     over.hidden = false;
     over.innerHTML = `
       <button type="button" class="sv-over-close" data-close>Close ×</button>

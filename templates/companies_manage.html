@@ -9,7 +9,6 @@
   <label class="bar3-find"><span class="sr">Find a company</span>
     <input id="co-find" type="search" placeholder="Find a company" autocomplete="off"></label>
   <button type="button" class="co-btn co-btn--line" id="co-edit-toggle" aria-pressed="false" title="Show what's editable (or hold ⌥)">✎ Edit</button>
-  <button type="button" class="co-btn co-btn--solid" id="add-open" aria-expanded="false" aria-controls="add-panel" title="LinkedIn intake, one by hand, or a CSV">+ Add companies</button>
 </nav>
 {% endblock %}
 
@@ -19,10 +18,13 @@
     Editing works like the portfolio studio's edit-on-page: hold ⌥ (or switch
     on ✎ Edit) to see what's editable, click it, Enter saves, Esc cancels. -#}
 <div class="co-page">
-<div class="co-head">
+<div class="pg-head">
   <div>
     <h1>Landscape</h1>
-    <p class="text-muted co-summary" id="co-summary">Loading…</p>
+    <p class="pg-sum" id="co-summary">Loading…</p>
+  </div>
+  <div class="pg-act">
+    <button type="button" class="pg-go" id="add-open" aria-expanded="false" aria-controls="add-panel" title="LinkedIn intake, one by hand, or a CSV">+ Add companies</button>
   </div>
 </div>
 <p class="co-progress text-muted" id="co-progress" hidden></p>
@@ -72,11 +74,6 @@
   .co-page a { color:var(--ok); text-decoration:none; }
   .co-page a:hover { text-decoration:underline; }
 
-  .co-head { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid var(--line); }
-  .co-head h1 { font:600 24px/1.2 var(--serif) !important; margin:0; color:var(--ink); }
-  .co-summary { margin:4px 0 0; font-size:13px !important; color:var(--ink3); }
-  .co-summary b { color:var(--ink); font-weight:600; }
-  .co-head-actions { display:flex; gap:8px; flex-wrap:wrap; }
   .co-progress { margin:10px 0 0; font-size:13px; color:var(--ink2); }
 
   /* Buttons: text, not boxes. Overrides the app's own button styles. */
@@ -352,7 +349,7 @@
     const chk = c.check;
     const last = chk ? ` · ${chk.error ? 'check failed' : `${chk.found} open`} when checked` : '';
     return `<span class="co-url" title="${escH(c.career_url)}"><span class="co-txt">${escH(shortUrl(c.career_url))}</span><a class="co-ext" href="${escH(c.career_url)}" target="_blank" rel="noopener" title="Open the career page">↗</a></span>
-      <span class="co-meta">${PLATFORM[p] || p}${last}</span>${isSilent(c) ? `<span class="co-meta co-warn" title="The last survey found no postings on this page. It may list them in a way Survey can't read.">read nothing · ${new Date(c.read.at + 'Z').toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>` : ''}`;
+      <span class="co-meta">${PLATFORM[p] || p}${last}</span>${isSilent(c) ? `<span class="co-meta co-warn" title="The last survey found no postings on this page. It may list them in a way Survey can't read.">read nothing · ${dayLabel(c.read.at)}</span>` : ''}`;
   }
 
   function suggestionHtml(c) {
